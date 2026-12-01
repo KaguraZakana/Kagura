@@ -1,216 +1,59 @@
 'use strict';
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {
-  createRoom, joinRoom, startGame, applyCommand, makeView, determineWinner,
-  COMMISSIONS, EVENTS,
-} = require('../server/game');
-
-function setup(roleIds = ['ron', 'villa', 'edmund']) {
-  const { room, playerId: a } = createRoom({ hostName: 'A', maxPlayers: 3 });
-  const b = joinRoom(room, 'B');
-  const c = joinRoom(room, 'C');
-  startGame(room, a, () => 0, roleIds);
-  return { room, ids: [a, b, c] };
+const { createRoom, joinRoom, startGame, applyCommand, makeView, determineWinner, EVENTS, COMMISSIONS, MAX_ROUNDS } = require('../server/game');
+function setup(roleIds=['ron','villa','edmund','noah']) {
+  const {room,playerId:a}=createRoom({hostName:'A',maxPlayers:4});
+  const ids=[a,joinRoom(room,'B'),joinRoom(room,'C'),joinRoom(room,'D')];
+  startGame(room,a,()=>0,roleIds); return {room,ids};
 }
-
-function currentPlayer(room) {
-  const view = makeView(room, room.players[0].id);
-  return view.phase === 'actions' ? view.turnPlayerId : null;
-}
-
-function burnRoundActions(room) {
-  while (room.phase === 'actions') {
-    const activeId = currentPlayer(room);
-    assert.ok(activeId, 'action turn should resolve to a player');
-    applyCommand(room, activeId, { type: 'ABANDON' });
-  }
-  if (room.phase === 'negotiation') applyCommand(room, room.hostId, { type: 'START_TRADE_CONFIRMATION' });
-}
-
-function finishAllTradeTurns(room) {
-  while (room.phase === 'trade') {
-    const activeId = makeView(room, room.players[0].id).tradeTurnPlayerId;
-    assert.ok(activeId, 'trade turn should resolve to a player');
-    applyCommand(room, activeId, { type: 'TRADE_SKIP' });
-  }
-}
-
-test('first-circle defer preserves the action token for the second circle', () => {
-  const { room, ids } = setup();
-  const player = room.players[0];
-  const before = player.actionTokens.filter((t) => t.status === 'available').length;
-  applyCommand(room, ids[0], { type: 'DEFER' });
-  assert.equal(player.firstCircleStatus, 'deferred');
-  assert.equal(player.actionTokens.filter((t) => t.status === 'available').length, before);
-  assert.equal(room.circle, 1);
-  assert.equal(makeView(room, ids[0]).turnPlayerId, ids[1]);
-
-  applyCommand(room, ids[1], { type: 'ABANDON' });
-  applyCommand(room, ids[2], { type: 'ABANDON' });
-  assert.equal(room.circle, 2);
-  assert.equal(makeView(room, ids[0]).turnPlayerId, ids[0]);
-  applyCommand(room, ids[0], { type: 'ACT', action: { type: 'WORK' } });
-  assert.equal(player.completedActions, 1);
-  assert.equal(player.secondCircleStatus, 'acted');
-  assert.equal(room.phase, 'negotiation');
+function auctionPass(room,ids) { for(const id of ids) if(!room.auctionSubmissions[id]) applyCommand(room,id,{type:'AUCTION_SUBMIT',commissionId:null,bid:0}); }
+function burnActions(room,ids) { while(room.phase==='actions') { const id=makeView(room,ids[0]).turnPlayerId; applyCommand(room,id,{type:'ABANDON'}); } }
+function closeTrade(room,id) { if(room.phase==='trade') applyCommand(room,id,{type:'TRADE_CLOSE'}); }
+function nextRound(room,id) { closeTrade(room,id); if(room.phase==='round_end') applyCommand(room,id,{type:'ADVANCE_ROUND'}); }
+test('V3.3 uses twelve events and twelve public commissions',()=>{assert.equal(MAX_ROUNDS,12);assert.equal(EVENTS.length,12);assert.equal(COMMISSIONS.length,12);});
+test('sealed auction keeps bids hidden until all players submit and resolves highest bid',()=>{
+ const {room,ids}=setup(); const card=room.market.find(c=>c.enabled); const bid=card.startPrice;
+ applyCommand(room,ids[0],{type:'AUCTION_SUBMIT',commissionId:card.id,bid});
+ assert.equal(room.phase,'auction'); assert.equal(makeView(room,ids[1]).auctionSubmittedCount,1);
+ applyCommand(room,ids[1],{type:'AUCTION_SUBMIT',commissionId:card.id,bid:card.buyoutPrice});
+ applyCommand(room,ids[2],{type:'AUCTION_SUBMIT',commissionId:null,bid:0});
+ applyCommand(room,ids[3],{type:'AUCTION_SUBMIT',commissionId:null,bid:0});
+ assert.equal(room.phase,'actions'); assert.equal(room.auctionResults.find(r=>r.commissionId===card.id).winnerId,ids[1]);
 });
-
-test('explicit abandon consumes one token and does not count as a completed action', () => {
-  const { room, ids } = setup();
-  const player = room.players[0];
-  applyCommand(room, ids[0], { type: 'ABANDON' });
-  assert.equal(player.firstCircleStatus, 'forfeited');
-  assert.equal(player.actionTokens.filter((t) => t.status === 'available').length, 0);
-  assert.equal(player.completedActions, 0);
-  assert.equal(makeView(room, ids[0]).turnPlayerId, ids[1]);
+test('auction enforces start price and buyout cap',()=>{const {room,ids}=setup();const c=room.market.find(c=>c.enabled);assert.throws(()=>applyCommand(room,ids[0],{type:'AUCTION_SUBMIT',commissionId:c.id,bid:c.startPrice-1}),/报价必须/);});
+test('investigation is limited to two times; Noah gets one extra coin and random intel',()=>{
+ const {room,ids}=setup(['noah','ron','villa','edmund']); auctionPass(room,ids);
+ applyCommand(room,ids[0],{type:'ACT',action:{type:'INVESTIGATE'}});
+ assert.equal(room.players[0].investigationCount,1); assert.equal(room.players[0].coins,7);
+ assert.ok(room.players[0].lastIntel); assert.equal(makeView(room,ids[1]).my.lastIntel,null);
 });
-
-test('defer is only available in circle one; circle two can end without explicit forfeiture', () => {
-  const { room, ids } = setup();
-  applyCommand(room, ids[0], { type: 'DEFER' });
-  applyCommand(room, ids[1], { type: 'ABANDON' });
-  applyCommand(room, ids[2], { type: 'ABANDON' });
-  assert.equal(room.circle, 2);
-  applyCommand(room, ids[0], { type: 'END_ACTION' });
-  assert.equal(room.phase, 'negotiation');
-  const player = room.players[0];
-  assert.equal(player.firstCircleStatus, 'deferred');
-  assert.equal(player.secondCircleStatus, 'ended');
-  assert.equal(player.completedActions, 0);
-  assert.equal(player.actionTokens[0].status, 'expired');
+test('each player can complete at most one public/private commission per round',()=>{const {room,ids}=setup();auctionPass(room,ids);const active=makeView(room,ids[0]).turnPlayerId;const p=room.players.find(p=>p.id===active);p.commissionCountThisRound=1;p.privateCommissions.push({id:'P01',type:'privateCommission',name:'回收废线缆',cost:0,reward:3,expiresRound:2});assert.throws(()=>applyCommand(room,active,{type:'ACT',action:{type:'PRIVATE_COMMISSION',commissionId:'P01'}}),/最多完成 1 张/);});
+test('action-right market listing and offer create next-round contract',()=>{
+ const {room,ids}=setup();auctionPass(room,ids);burnActions(room,ids);assert.equal(room.phase,'trade');
+ applyCommand(room,ids[0],{type:'TRADE_LIST',askPrice:2});const listing=room.tradeMarket.listings[0];
+ applyCommand(room,ids[1],{type:'TRADE_OFFER',listingId:listing.id,price:3});const offer=listing.offers[0];
+ applyCommand(room,ids[0],{type:'TRADE_ACCEPT_OFFER',listingId:listing.id,offerId:offer.id});
+ assert.equal(room.contracts.length,1);assert.equal(room.contracts[0].executeRound,2);
+ nextRound(room,ids[0]);assert.equal(room.round,2);assert.equal(room.players[0].actionTokens.filter(t=>t.status==='available').length,0);assert.equal(room.players[1].actionTokens.filter(t=>t.status==='available').length,2);
 });
-
-test('next-round contract transfers exactly one base action token from seller to buyer', () => {
-  const { room, ids } = setup();
-  burnRoundActions(room);
-  assert.equal(room.phase, 'trade');
-  applyCommand(room, ids[0], { type: 'TRADE_PROPOSE', targetId: ids[1], direction: 'buy', price: 3 });
-  applyCommand(room, ids[1], { type: 'TRADE_ACCEPT' });
-  assert.equal(room.players[0].coins, 2);
-  assert.equal(room.players[1].coins, 9); // Villa's completed-trade bonus
-  assert.equal(room.players[1].soldCount, 1);
-  assert.equal(room.players[0].soldCount, 0);
-  finishAllTradeTurns(room);
-  assert.equal(room.phase, 'round_end');
-  applyCommand(room, ids[0], { type: 'ADVANCE_ROUND' });
-  assert.equal(room.round, 2);
-  assert.equal(room.players[0].actionTokens.filter((t) => t.status === 'available').length, 2);
-  assert.equal(room.players[1].actionTokens.filter((t) => t.status === 'available').length, 0);
-  assert.equal(room.players.reduce((sum, p) => sum + p.actionTokens.filter((t) => t.status === 'available').length, 0), 3);
-  assert.equal(room.contracts[0].status, 'fulfilled');
+test('full game runs twelve rounds and finishes with one winner',()=>{
+ const {room,ids}=setup();
+ for(let r=1;r<=12;r++){
+   assert.equal(room.round,r);auctionPass(room,ids);burnActions(room,ids);
+   if(r<12) nextRound(room,ids[0]);
+ }
+ assert.equal(room.status,'finished');assert.equal(room.round,12);assert.ok(room.players.some(p=>p.id===room.winnerId));
 });
-
-test('seller gets sold-count credit and Villa gets +1 after a successful trade', () => {
-  const { room, ids } = setup(['villa', 'ron', 'edmund']);
-  burnRoundActions(room);
-  applyCommand(room, ids[0], { type: 'TRADE_PROPOSE', targetId: ids[1], direction: 'sell', price: 2 });
-  applyCommand(room, ids[1], { type: 'TRADE_ACCEPT' });
-  assert.equal(room.players[0].soldCount, 1);
-  assert.equal(room.players[0].coins, 8); // 5 + 2 sale + 1 Villa skill
-  assert.equal(room.players[1].coins, 3); // 5 - 2 + no role bonus
+test('no investigation or next-round action sale in round twelve',()=>{
+ const {room,ids}=setup();
+ for(let r=1;r<12;r++){auctionPass(room,ids);burnActions(room,ids);nextRound(room,ids[0]);}
+ auctionPass(room,ids);const active=makeView(room,ids[0]).turnPlayerId;
+ assert.throws(()=>applyCommand(room,active,{type:'ACT',action:{type:'INVESTIGATE'}}),/第 12 轮不能调查/);
 });
-
-test('work income applies event first, then Ron bonus, with minimum one', () => {
-  const { room, ids } = setup(['ron', 'villa', 'edmund']);
-  room.currentEvent = EVENTS.find((event) => event.id === 'E01');
-  applyCommand(room, ids[0], { type: 'ACT', action: { type: 'WORK' } });
-  assert.equal(room.players[0].coins, 10); // 5 + event 1 + Ron 1 + base 3
-});
-
-test('two real actions trigger the chain reward; defer and abandon do not', () => {
-  const { room, ids } = setup(['margaret', 'ron', 'villa']);
-  room.currentEvent = EVENTS.find((event) => event.id === 'E03');
-  room.players[0].actionTokens.push({ id: 'EXTRA', source: 'purchased', ownerId: ids[0], status: 'available' });
-  applyCommand(room, ids[0], { type: 'ACT', action: { type: 'WORK' } });
-  applyCommand(room, ids[1], { type: 'ABANDON' });
-  applyCommand(room, ids[2], { type: 'ABANDON' });
-  assert.equal(room.circle, 2);
-  applyCommand(room, ids[0], { type: 'ACT', action: { type: 'WORK' } });
-  assert.equal(room.players[0].completedActions, 2);
-  assert.equal(room.players[0].coins, 15); // 5 + 3 + 3 + (E03 3 + Margaret 1)
-  assert.equal(room.players[0].chainRewardClaimed, true);
-});
-
-test('E08 exposes two commissions but only the first is completable', () => {
-  const { room } = setup();
-  room.currentEvent = EVENTS.find((event) => event.id === 'E08');
-  room.market = COMMISSIONS.slice(0, 2).map((card, index) => ({ ...card, status: 'available', enabled: index === 0, completedBy: null }));
-  assert.equal(room.market.length, 2);
-  assert.equal(room.market[0].enabled, true);
-  assert.equal(room.market[1].enabled, false);
-});
-
-
-
-test('Edmund commission fee applies event increase first, then discount; reward is paid after fee', () => {
-  const { room, ids } = setup(['edmund', 'ron', 'villa']);
-  room.currentEvent = EVENTS.find((event) => event.id === 'E05');
-  room.market = [{ ...COMMISSIONS.find((card) => card.id === 'C04'), status: 'available', enabled: true, completedBy: null }];
-  applyCommand(room, ids[0], { type: 'ACT', action: { type: 'COMMISSION', commissionId: 'C04' } });
-  assert.equal(room.players[0].coins, 10); // 5 - (2 + 1 - 1) + 7
-  assert.equal(room.players[0].commissionCount, 1);
-});
-
-test('Noah receives 3 coins for investigation and only he sees the next event', () => {
-  const { room, ids } = setup(['noah', 'ron', 'villa']);
-  room.eventDeck = ['E06', 'E02'];
-  applyCommand(room, ids[0], { type: 'ACT', action: { type: 'INVESTIGATE' } });
-  assert.equal(room.players[0].coins, 8);
-  assert.equal(makeView(room, ids[0]).my.privateEvent.id, 'E06');
-  assert.equal(makeView(room, ids[1]).my.privateEvent, null);
-  assert.deepEqual(room.eventDeck, ['E06', 'E02']);
-});
-
-test('six full rounds consume six events, recycle commissions, and finish with one winner', () => {
-  const { room, ids } = setup();
-  for (let round = 1; round <= 6; round += 1) {
-    while (room.phase === 'actions') {
-      const activeId = currentPlayer(room);
-      applyCommand(room, activeId, { type: 'ABANDON' });
-    }
-    if (round < 6) {
-      applyCommand(room, ids[0], { type: 'START_TRADE_CONFIRMATION' });
-      finishAllTradeTurns(room);
-      applyCommand(room, ids[0], { type: 'ADVANCE_ROUND' });
-    }
-  }
-  assert.equal(room.status, 'finished');
-  assert.equal(room.round, 6);
-  assert.equal(room.eventDeck.length, 2);
-  assert.ok(room.players.some((player) => player.id === room.winnerId));
-});
-
-test('free negotiation is a separate up-to-three-minute phase before formal signing', () => {
-  const fresh = setup();
-  burnRoundActionsWithoutFormalSigning(fresh.room);
-  assert.equal(fresh.room.phase, 'negotiation');
-  assert.ok(fresh.room.negotiationDeadlineAt > Date.now());
-  assert.throws(() => applyCommand(fresh.room, fresh.ids[1], { type: 'START_TRADE_CONFIRMATION' }), /只有房主/);
-  applyCommand(fresh.room, fresh.ids[0], { type: 'START_TRADE_CONFIRMATION' });
-  assert.equal(fresh.room.phase, 'trade');
-  assert.equal(fresh.room.negotiationDeadlineAt, null);
-});
-
-function burnRoundActionsWithoutFormalSigning(room) {
-  while (room.phase === 'actions') {
-    const activeId = currentPlayer(room);
-    assert.ok(activeId, 'action turn should resolve to a player');
-    applyCommand(room, activeId, { type: 'ABANDON' });
-  }
-}
-
-test('winner uses coins, commissions, sold count, then round-six clockwise order', () => {
-  const { room, ids } = setup();
-  room.roundSixStartPlayerIndex = 1;
-  room.players[0].coins = 10;
-  room.players[1].coins = 10;
-  room.players[2].coins = 10;
-  room.players[0].commissionCount = 1;
-  room.players[1].commissionCount = 2;
-  room.players[2].commissionCount = 2;
-  room.players[1].soldCount = 1;
-  room.players[2].soldCount = 1;
-  assert.equal(determineWinner(room).id, ids[1]);
+test('winner tie-break uses coins, commission count, sold count, then round-12 start order',()=>{
+ const {room,ids}=setup();room.roundTwelveStartPlayerIndex=1;
+ room.players[0].coins=room.players[1].coins=room.players[2].coins=10;
+ room.players[1].commissionCount=2;room.players[2].commissionCount=2;room.players[1].soldCount=1;room.players[2].soldCount=1;
+ assert.equal(determineWinner(room).id,ids[1]);
 });

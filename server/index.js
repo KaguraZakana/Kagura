@@ -4,7 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { URL } = require('node:url');
-const { createRoom, joinRoom, applyCommand, makeView, startTradeConfirmation } = require('./game');
+const { createRoom, joinRoom, applyCommand, makeView, resolveAuction, closeTradeMarket } = require('./game');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -220,12 +220,15 @@ const server = http.createServer(async (req, res) => {
 
 setInterval(() => {
   for (const room of rooms.values()) {
-    if (room.phase === 'negotiation' && room.negotiationDeadlineAt && Date.now() >= room.negotiationDeadlineAt) {
-      try {
-        startTradeConfirmation(room);
+    try {
+      if (room.phase === 'auction' && room.auctionDeadlineAt && Date.now() >= room.auctionDeadlineAt) {
+        resolveAuction(room);
         broadcast(room.code);
-      } catch { /* room may have changed between timer ticks */ }
-    }
+      } else if (room.phase === 'trade' && room.tradeMarket?.deadlineAt && Date.now() >= room.tradeMarket.deadlineAt) {
+        closeTradeMarket(room);
+        broadcast(room.code);
+      }
+    } catch { /* room may have changed between timer ticks */ }
   }
 }, 1000).unref();
 
