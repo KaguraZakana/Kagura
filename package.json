@@ -1,0 +1,13 @@
+{
+  "name": "countdown-exchange",
+  "version": "0.1.0",
+  "private": true,
+  "description": "倒计时交易所 V3.2 - mobile-first multiplayer tabletop game",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node server/index.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" }
+}

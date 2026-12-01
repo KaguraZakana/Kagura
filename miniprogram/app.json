@@ -1,0 +1,11 @@
+{
+  "pages": ["pages/index/index"],
+  "window": {
+    "navigationBarTitleText": "倒计时交易所",
+    "navigationBarBackgroundColor": "#111619",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#111619"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

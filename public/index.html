@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111619">
+  <meta name="description" content="倒计时交易所：多人在线末日交易桌游。">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/assets/app-icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+  <title>倒计时交易所 · COUNTDOWN EXCHANGE</title>
+</head>
+<body>
+  <div class="scanlines" aria-hidden="true"></div>
+  <div id="app" class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="倒计时交易所首页">
+        <span class="brand-icon">⌛</span>
+        <span><strong>倒计时交易所</strong><small>COUNTDOWN EXCHANGE · 2179</small></span>
+      </a>
+      <div class="topbar-right">
+        <span id="connection-status" class="connection"><i></i> 未连接</span>
+        <button id="install-button" class="button button-quiet hidden" type="button">安装到手机</button>
+      </div>
+    </header>
+
+    <main id="screen" class="screen">
+      <section class="landing">
+        <div class="landing-art">
+          <div class="landing-stamp">第零贸易城<br><b>2179</b></div>
+          <div class="landing-signal signal-one">TRADE<br>YOUR<br>TIME</div>
+          <div class="landing-title">
+            <span class="eyebrow">地下市场 · 最后六轮</span>
+            <h1>倒计时<br><em>交易所</em></h1>
+            <p>在时间耗尽之前，完成你的交易。</p>
+          </div>
+          <div class="landing-ticket">地表通行许可证 <b>01 / 01</b></div>
+          <div class="landing-art-card"><img src="/assets/card-back-blue.webp" alt="倒计时交易所卡背"></div>
+        </div>
+        <div class="landing-panel">
+          <div class="section-kicker">MULTIPLAYER SESSION / 多人联机</div>
+          <h2>进入第零贸易城</h2>
+          <p class="muted">3—6 名玩家 · 6 轮 · 约 25—40 分钟</p>
+          <form id="create-form" class="form-block">
+            <label for="create-name">你的代号</label>
+            <input id="create-name" name="name" maxlength="12" placeholder="输入幸存者代号" value="玩家 01" required>
+            <div class="form-row">
+              <div class="grow">
+                <label for="max-players">房间人数</label>
+                <select id="max-players" name="maxPlayers">
+                  <option value="3">3 人</option><option value="4">4 人</option><option value="5">5 人</option><option value="6" selected>6 人</option>
+                </select>
+              </div>
+              <button class="button button-primary" type="submit">创建房间 <span>↗</span></button>
+            </div>
+          </form>
+          <div class="or-divider"><span>或加入已有交易</span></div>
+          <form id="join-form" class="form-block">
+            <label for="join-name">你的代号</label>
+            <input id="join-name" name="name" maxlength="12" placeholder="输入幸存者代号" value="玩家 02" required>
+            <label for="join-code">房间邀请码</label>
+            <div class="form-row">
+              <input id="join-code" name="code" class="code-input" maxlength="6" placeholder="例如 A7K2Q9" autocomplete="off" required>
+              <button class="button button-secondary" type="submit">加入房间</button>
+            </div>
+          </form>
+          <div class="landing-footnote"><span>●</span> 游戏状态由房间服务器统一裁定 · 自动同步</div>
+        </div>
+      </section>
+      <section class="howto-strip">
+        <div><b>01 / 行动</b><span>工作 · 委托 · 调查</span></div>
+        <div><b>02 / 暂缓</b><span>第一圈可保留行动权</span></div>
+        <div><b>03 / 交易</b><span>出售下一轮基础行动权</span></div>
+        <div><b>04 / 结算</b><span>六轮后争夺唯一赢家</span></div>
+      </section>
+    </main>
+    <footer class="footer"><span>COUNTDOWN EXCHANGE / V3.2</span><span>第零贸易城中央账本 · ONLINE</span></footer>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

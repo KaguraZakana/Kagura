@@ -1,0 +1,10 @@
+{
+  "description": "倒计时交易所 V3.2 多人联机版",
+  "packOptions": {"ignore": []},
+  "setting": {"urlCheck": true, "es6": true, "enhance": true, "postcss": true, "minified": true},
+  "compileType": "miniprogram",
+  "libVersion": "3.5.8",
+  "appid": "touristappid",
+  "projectname": "countdown-exchange",
+  "condition": {}
+}

@@ -1,0 +1,2 @@
+.page { min-height: 100vh; background: #111619; color: #f3e7c8; }
+.loading { padding: 48rpx 32rpx; font-size: 28rpx; }
