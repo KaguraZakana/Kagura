@@ -101,7 +101,7 @@ function serveStatic(req, res, pathname) {
     res.writeHead(200, {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Content-Length': stat.size,
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=86400',
+      'Cache-Control': ['.html', '.js', '.css', '.json'].includes(ext) ? 'no-cache' : 'public, max-age=86400',
       'X-Content-Type-Options': 'nosniff',
     });
     fs.createReadStream(filePath).pipe(res);
@@ -113,7 +113,7 @@ const server = http.createServer(async (req, res) => {
   const pathname = url.pathname;
 
   if (req.method === 'GET' && pathname === '/api/health') {
-    json(res, 200, { ok: true, service: 'countdown-exchange', rooms: rooms.size });
+    json(res, 200, { ok: true, service: 'countdown-exchange', version: '3.3.1', rooms: rooms.size });
     return;
   }
 
@@ -137,6 +137,7 @@ const server = http.createServer(async (req, res) => {
       if (!room) throw new Error('房间不存在，请检查邀请码');
       const body = await readBody(req);
       const playerId = joinRoom(room, body.name);
+      room.revision += 1;
       broadcast(room.code);
       json(res, 201, { playerId, view: makeView(room, playerId) });
     } catch (error) {
@@ -183,16 +184,18 @@ const server = http.createServer(async (req, res) => {
   const commandMatch = pathname.match(/^\/api\/rooms\/([A-Z0-9]+)\/command$/i);
   if (req.method === 'POST' && commandMatch) {
     const code = String(commandMatch[1]).toUpperCase();
-    const room = getRoom(code);
-    if (!room) {
-      json(res, 404, { error: '房间不存在或服务器已重启' });
-      return;
-    }
     try {
       const body = await readBody(req);
-      applyCommand(room, body.playerId, body.command || {});
+      const room = getRoom(code);
+      if (!room) { json(res, 404, { error: '房间不存在或服务器已重启' }); return; }
+      const command = body.command || {};
+      if (command.type !== 'CHAT_MESSAGE' && ((body.expectedRound != null && body.expectedRound !== room.round) || (body.expectedPhase != null && body.expectedPhase !== room.phase) || (body.expectedCircle != null && body.expectedCircle !== room.circle))) throw new Error('阶段已更新，请重新操作');
+      const draft = structuredClone(room);
+      applyCommand(draft, body.playerId, command);
+      draft.revision = room.revision + 1;
+      rooms.set(code, draft);
       broadcast(code);
-      json(res, 200, { ok: true, view: makeView(room, body.playerId) });
+      json(res, 200, { ok: true, view: makeView(draft, body.playerId) });
     } catch (error) {
       json(res, 400, { error: error.message || '操作失败' });
     }
@@ -223,9 +226,11 @@ setInterval(() => {
     try {
       if (room.phase === 'auction' && room.auctionDeadlineAt && Date.now() >= room.auctionDeadlineAt) {
         resolveAuction(room);
+        room.revision += 1;
         broadcast(room.code);
       } else if (room.phase === 'trade' && room.tradeMarket?.deadlineAt && Date.now() >= room.tradeMarket.deadlineAt) {
         closeTradeMarket(room);
+        room.revision += 1;
         broadcast(room.code);
       }
     } catch { /* room may have changed between timer ticks */ }

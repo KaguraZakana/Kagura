@@ -9,6 +9,8 @@ let roomState = null;
 let eventStream = null;
 let toastTimer = null;
 let deferredInstallPrompt = null;
+let commandPending = false;
+let renderedScope = null;
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const money = (value) => `${Number(value || 0)} ◉`;
@@ -26,13 +28,14 @@ async function request(url, options = {}) {
 function saveSession() { if (roomCode && playerId) localStorage.setItem('ce-last-session', JSON.stringify({ roomCode, playerId })); }
 function clearSession() {
   localStorage.removeItem('ce-last-session'); if (eventStream) eventStream.close(); eventStream = null;
-  roomCode = null; playerId = null; roomState = null; setConnection('', '未连接');
+  roomCode = null; playerId = null; roomState = null; renderedScope = null; setConnection('', '未连接');
 }
 function connectRoom(code, id) {
   roomCode = code.toUpperCase(); playerId = id; saveSession(); if (eventStream) eventStream.close();
   setConnection('', '连接中');
   eventStream = new EventSource(`/api/rooms/${encodeURIComponent(roomCode)}/stream?playerId=${encodeURIComponent(playerId)}`);
-  eventStream.onmessage = (event) => { try { roomState = JSON.parse(event.data); setConnection('online', '实时同步'); render(); } catch { showToast('同步数据读取失败'); } };
+  const stream = eventStream;
+  eventStream.onmessage = (event) => { if (eventStream !== stream) return; try { acceptView(JSON.parse(event.data)); setConnection('online', '实时同步'); } catch { showToast('同步数据读取失败'); } };
   eventStream.onerror = () => setConnection('offline', '重连中');
 }
 async function createRoom(form) {
@@ -45,17 +48,48 @@ async function joinRoom(form) {
   const data = await request(`/api/rooms/${encodeURIComponent(code)}/join`, { method: 'POST', body: JSON.stringify({ name: fd.get('name') }) });
   connectRoom(code, data.playerId); showToast('已加入交易所');
 }
+function acceptView(view) {
+  if (!view || view.code !== roomCode || view.my?.id !== playerId) return;
+  if (roomState?.code === view.code && roomState.my?.id === view.my.id && Number(view.revision ?? 0) < Number(roomState.revision ?? 0)) return;
+  roomState = view; render();
+}
 async function sendCommand(command) {
-  if (!roomCode || !playerId) return;
+  if (!roomCode || !playerId || commandPending) return false;
+  commandPending = true;
   try {
-    const data = await request(`/api/rooms/${encodeURIComponent(roomCode)}/command`, { method: 'POST', body: JSON.stringify({ playerId, command }) });
-    roomState = data.view; render();
-  } catch (error) { showToast(error.message); }
+    const data = await request(`/api/rooms/${encodeURIComponent(roomCode)}/command`, { method: 'POST', body: JSON.stringify({ playerId, command, expectedRound: roomState?.round, expectedPhase: roomState?.phase, expectedCircle: roomState?.circle }) });
+    acceptView(data.view); return true;
+  } catch (error) { showToast(error.message); return false; }
+  finally { commandPending = false; }
 }
 function phaseName(s) {
   return ({ auction: '密封竞拍', actions: `第 ${s.circle} 圈行动`, trade: '行动权公开市场', round_end: '轮次待推进', finished: '终局结算' })[s.phase] || '准备中';
 }
 function render() { if (!roomState) return; if (roomState.status === 'lobby') renderLobby(); else renderGame(); }
+// Update same-phase DOM in place, preserving focused fields and local draft values.
+function syncNode(oldNode, newNode) {
+  if (oldNode.nodeType !== newNode.nodeType || oldNode.nodeName !== newNode.nodeName || (oldNode.nodeType === 1 && oldNode.id !== newNode.id)) { oldNode.replaceWith(newNode.cloneNode(true)); return; }
+  if (oldNode.nodeType === 3 || oldNode.nodeType === 8) { if (oldNode.nodeValue !== newNode.nodeValue) oldNode.nodeValue = newNode.nodeValue; return; }
+  if (oldNode.nodeType !== 1) return;
+  const isInput = oldNode.tagName === 'INPUT' || oldNode.tagName === 'TEXTAREA';
+  const isSelect = oldNode.tagName === 'SELECT';
+  const draft = (isInput || isSelect) ? oldNode.value : null;
+  for (const attr of [...oldNode.attributes]) if (!newNode.hasAttribute(attr.name) && !(isInput && attr.name === 'value')) oldNode.removeAttribute(attr.name);
+  for (const attr of [...newNode.attributes]) if (!(isInput && attr.name === 'value') && oldNode.getAttribute(attr.name) !== attr.value) oldNode.setAttribute(attr.name, attr.value);
+  if (isInput) return;
+  const oldChildren = [...oldNode.childNodes], nextChildren = [...newNode.childNodes];
+  for (let i = 0; i < Math.max(oldChildren.length, nextChildren.length); i++) {
+    if (!nextChildren[i]) oldChildren[i]?.remove();
+    else if (!oldChildren[i]) oldNode.append(nextChildren[i].cloneNode(true));
+    else syncNode(oldChildren[i], nextChildren[i]);
+  }
+  if (isSelect && [...oldNode.options].some(o => o.value === draft) && oldNode.value !== draft) oldNode.value = draft;
+}
+function renderScreen(html, scope) {
+  if (renderedScope !== scope) { screen.innerHTML = html; renderedScope = scope; return; }
+  const next = screen.cloneNode(false); next.innerHTML = html;
+  syncNode(screen, next);
+}
 function renderLobby() {
   const s = roomState;
   const players = s.players.map((p, i) => `<div class="lobby-player"><div class="avatar">${String(i + 1).padStart(2, '0')}</div><div><strong>${esc(p.name)}</strong><small>${p.isHost ? '房间创建者' : '等待开局'} · 已连接</small></div>${p.isHost ? '<span class="host-tag">HOST</span>' : ''}</div>`).join('');
@@ -65,28 +99,28 @@ function renderLobby() {
     <div class="lobby-grid"><section class="panel"><div class="panel-head"><h2>已连接玩家</h2><small>${s.players.length} / ${s.maxPlayers} PLAYERS</small></div><div class="player-list">${players}</div><div class="rule-note" style="margin-top:16px">房间邀请码可以发给朋友。所有玩家进入同一房间后，由房主启动十二轮交易周期。</div></section>
     <aside class="panel lobby-info"><div class="section-kicker">SESSION CONTROL</div><h2 style="margin:0">准备启动</h2><div class="lobby-status">${s.players.length < 3 ? `还差 ${3 - s.players.length} 名玩家即可开始。` : '人数满足开局条件。'}</div>
     <button class="button button-primary" data-action="copy-invite">复制邀请链接 ↗</button>${s.my.isHost ? `<button class="button button-secondary" data-action="start-game" ${canStart ? '' : 'disabled'}>启动交易周期</button>` : '<div class="rule-note">等待房主启动游戏。角色卡会在开局后自动分配。</div>'}
-    <div class="rule-note"><b>本局规则</b><br>3—6 人 / 12 轮 / 每人初始 5 金币<br>公共委托采用密封竞拍；调查每人整局最多 2 次。<br>行动权市场每轮开放 60 秒；第 12 轮直接终局。</div><button class="button button-quiet" data-action="leave-room">返回入口</button></aside></div>`;
+    <div class="rule-note"><b>本局规则</b><br>3—6 人 / 12 轮 / 每人初始 5 金币<br>公共委托采用密封竞拍，无买断；调查普通角色整局最多 2 次，诺亚最多 4 次。<br>行动权市场每轮开放 60 秒；第 12 轮直接终局。</div><button class="button button-quiet" data-action="leave-room">返回入口</button></aside></div>`;
 }
 function renderPlayerCard(p, s) {
   const active = p.id === s.turnPlayerId; const isMe = p.id === s.my.id; const roleImage = p.role?.image || '/assets/card-back-ochre.webp';
   const turnText = active ? `正在进行第 ${s.circle} 圈行动` : '';
-  return `<div class="player-card ${active ? 'active' : ''} ${isMe ? 'me' : ''}"><img class="player-portrait" src="${esc(roleImage)}" alt="${esc(p.role?.name || '角色卡')}" loading="lazy"><div class="player-data"><strong>${esc(p.name)} ${isMe ? '· 你' : ''}</strong><small>${esc(p.role ? `${p.role.name}｜${p.role.title}` : '未分配角色')}</small><div class="player-stats"><span>◉ <b>${p.coins}</b></span><span>行动 <b>${p.availableActions}</b></span><span>委托 <b>${p.commissionCount}</b></span><span>售出 <b>${p.soldCount}</b></span><span>调查 <b>${p.investigationCount}/2</b></span></div>${turnText ? `<div class="turn-label">◆ ${esc(turnText)}</div>` : ''}</div></div>`;
+  return `<div class="player-card ${active ? 'active' : ''} ${isMe ? 'me' : ''}"><img class="player-portrait" src="${esc(roleImage)}" alt="${esc(p.role?.name || '角色卡')}" loading="lazy"><div class="player-data"><strong>${esc(p.name)} ${isMe ? '· 你' : ''}</strong><small>${esc(p.role ? `${p.role.name}｜${p.role.title}` : '未分配角色')}</small><div class="player-stats"><span>◉ <b>${p.coins}</b></span><span>行动 <b>${p.availableActions}</b></span><span>委托 <b>${p.commissionCount}</b></span><span>售出 <b>${p.soldCount}</b></span><span>调查 <b>${p.investigationCount}/${p.investigationLimit ?? 2}</b></span></div>${turnText ? `<div class="turn-label">◆ ${esc(turnText)}</div>` : ''}</div></div>`;
 }
 function renderMarketCard(card, s) {
   const completed = card.status === 'completed'; const disabled = !card.enabled;
-  let status = completed ? '已完成' : disabled ? '封闭仓库' : card.status === 'unsold' ? '流拍' : card.status === 'discarded' ? '已弃置' : '竞拍结束';
+  let status = completed ? '已完成' : disabled ? '封闭仓库' : card.status === 'unsold' ? '流拍' : card.status === 'discarded' ? '已弃置' : s.phase === 'auction' ? '竞拍中' : '竞拍结束';
   const winner = s.auctionResults?.find((r) => r.commissionId === card.id && r.winnerName);
   if (winner) status = `成交：${winner.winnerName} · ${winner.bid}◉`;
-  return `<article class="commission-card ${completed ? 'completed' : ''} ${disabled ? 'disabled' : ''}"><span class="status-ribbon">${esc(status)}</span><img src="${esc(card.image)}" alt="${esc(card.name)}" loading="lazy"><div class="commission-meta"><b>${esc(card.id)} · ${esc(card.name)}</b><small>基础费用 ${card.cost} · 基础报酬 ${card.reward}</small><div class="money"><span>起拍 ${card.startPrice}</span><span>买断 ${card.buyoutPrice}</span></div>${card.auctionPrice != null ? `<small>成交报价 ${card.auctionPrice} 金币</small>` : ''}</div></article>`;
+  return `<article class="commission-card ${completed ? 'completed' : ''} ${disabled ? 'disabled' : ''}"><span class="status-ribbon">${esc(status)}</span><img src="${esc(card.image)}" alt="${esc(card.name)}" loading="lazy"><div class="commission-meta"><b>${esc(card.id)} · ${esc(card.name)}</b><small>基础费用 ${card.cost} · 基础报酬 ${card.reward}</small><div class="money"><span>起拍 ${card.startPrice}</span><span>无买断</span></div>${card.auctionPrice != null ? `<small>成交报价 ${card.auctionPrice} 金币</small>` : ''}</div></article>`;
 }
 function renderAuctionPanel(s) {
   if (s.phase !== 'auction') return '';
   const seconds = Math.max(0, Math.ceil(((s.auctionDeadlineAt || Date.now()) - Date.now()) / 1000));
   const available = s.market.filter((c) => c.enabled && c.status === 'available');
-  if (s.my.auctionSubmission) return `<section class="action-panel"><div class="section-kicker">SEALED AUCTION / 密封竞拍</div><h2>报价已封存</h2><p class="action-hint">你的选择已提交。其他玩家的报价在揭晓前不可见。</p><div class="auction-status"><b>${s.auctionSubmittedCount} / ${s.players.length}</b> 名玩家已提交 <strong>${seconds}s</strong></div>${s.my.auctionSubmission.passed ? '<div class="status-line">你选择了本轮不竞拍。</div>' : `<div class="status-line">你已提交一份密封报价，目标委托与金额暂不公开。</div>`}${s.my.isHost ? '<button class="button button-primary" data-action="auction-resolve">提前揭晓竞拍</button>' : ''}</section>`;
-  const options = available.map((c) => `<option value="${esc(c.id)}">${esc(c.id)} ${esc(c.name)}（${c.startPrice}—${c.buyoutPrice}）</option>`).join('');
+  if (s.my.auctionSubmission) return `<section class="action-panel"><div class="section-kicker">SEALED AUCTION / 密封竞拍</div><h2>报价已封存</h2><p class="action-hint">你的选择已提交。其他玩家的报价在揭晓前不可见。</p><div class="auction-status"><b>${s.auctionSubmittedCount} / ${s.players.length}</b> 名玩家已提交 <strong>${seconds}s</strong></div>${s.my.auctionSubmission.passed ? '<div class="status-line">你选择了本轮不竞拍。</div>' : `<div class="status-line">你已提交一份密封报价，目标委托与金额暂不公开。</div>`}<div class="status-line">所有玩家提交或倒计时结束后自动揭晓。</div></section>`;
+  const options = available.map((c) => `<option value="${esc(c.id)}">${esc(c.id)} ${esc(c.name)}（起拍 ${c.startPrice}）</option>`).join('');
   return `<section class="action-panel"><div class="section-kicker">SEALED AUCTION / 公共委托密封竞拍</div><div class="action-title"><div><h2>提交本轮竞价</h2><p class="action-hint">每人本轮只能对一张委托提交一次报价，也可以选择放弃竞拍。报价同时提交，统一揭晓，不拼手速。</p></div><div class="token-count" id="auction-countdown">${seconds}<small>剩余秒数</small></div></div>
-    <div class="auction-controls"><label for="auction-card">选择委托</label><select id="auction-card"><option value="">本轮不竞拍</option>${options}</select><label for="auction-bid">报价（金币）</label><input id="auction-bid" type="number" min="1" max="20" step="1" value="2"><div class="status-line">每张卡起拍价见卡面；最高报价中标。买断价为起拍价 +2，E10 时为 +3。埃德蒙中标后仍享受 1 金币减免。</div>
+    <div class="auction-controls"><label for="auction-card">选择委托</label><select id="auction-card"><option value="">本轮不竞拍</option>${options}</select><label for="auction-bid">报价（金币）</label><input id="auction-bid" type="number" min="1" step="1" value="2"><div class="status-line">报价不低于起拍价且必须付得起；无买断，所有报价统一揭晓。最高价中标，同价按本轮起始顺序。埃德蒙中标后减免 1 金币。</div>
     <div class="auction-actions"><button class="button button-primary" data-action="auction-submit">提交密封报价</button><button class="button button-quiet" data-action="auction-pass">本轮不竞拍</button></div></div></section>`;
 }
 function renderActionPanel(s) {
@@ -96,8 +130,13 @@ function renderActionPanel(s) {
   const privateCards = s.my.privateCommissions || [];
   const privateHtml = privateCards.length ? `<div class="private-hand"><b>你的私人委托</b><div class="private-card-list">${privateCards.map((c) => `<div class="private-card"><img src="${esc(c.image)}" alt=""><div><strong>${esc(c.name)}</strong><small>支付 ${c.cost} · 报酬 ${c.reward} · 有效至第 ${c.expiresRound} 轮</small><button class="button button-small button-secondary" data-action="private-commission" data-card="${esc(c.id)}">完成私人委托</button></div></div>`).join('')}</div></div>` : '';
   return `<section class="action-panel"><div class="action-title"><div><div class="section-kicker">YOUR ACTION / 你的回合</div><h2>轮到你了，${esc(s.my.name)}</h2></div><div class="token-count">${s.my.availableActions}<small>可用行动权</small></div></div><p class="action-hint">${circleTwo ? '第二圈：每人本圈最多行动一次。可以工作、调查、完成私人委托、明确放弃，或结束本轮行动。' : '第一圈：每人本圈最多行动一次。可以工作、调查、完成私人委托或明确放弃。没有暂缓操作。'}</p>
-    <div class="action-buttons"><button class="action-button" data-action="work"><span class="action-icon">🔧</span><b>工作</b><small>获得 3 金币，受事件影响</small></button><button class="action-button" data-action="investigate" ${s.round >= 12 || s.my.investigationCount >= 2 ? 'disabled' : ''}><span class="action-icon">🛰️</span><b>调查</b><small>随机事件 / 私人委托 · ${s.my.investigationCount}/2</small></button><button class="action-button danger" data-action="abandon"><span class="action-icon">✕</span><b>明确放弃</b><small>主动扣除 1 枚行动权</small></button>${circleTwo ? '<button class="action-button end" data-action="end-action"><span class="action-icon">↪</span><b>结束本轮行动</b><small>剩余标记轮末自然到期</small></button>' : ''}</div>
-    ${privateHtml}${s.my.lastIntel ? `<div class="intel-result"><img src="${esc(s.my.lastIntel.image)}" alt=""><div><small>仅你可见 · 最近一次调查</small><b>${esc(s.my.lastIntel.name)}</b><span>${esc(s.my.lastIntel.effect)}</span>${s.my.lastIntel.type === 'privateCommission' ? `<small>有效至第 ${s.my.lastIntel.expiresRound} 轮</small>` : ''}</div></div>` : ''}<div class="phase-steps"><span class="done"></span><span class="${circleTwo ? 'done' : ''}"></span></div></section>`;
+    <div class="action-buttons"><button class="action-button" data-action="work"><span class="action-icon">🔧</span><b>工作</b><small>获得 3 金币，受事件影响</small></button><button class="action-button" data-action="investigate" ${s.round >= 12 || s.my.investigationCount >= (s.my.investigationLimit ?? 2) || s.my.investigatedThisRound ? 'disabled' : ''}><span class="action-icon">🛰️</span><b>调查</b><small>随机事件 / 私人委托 · ${s.my.investigationCount}/${s.my.investigationLimit ?? 2}</small></button><button class="action-button danger" data-action="abandon"><span class="action-icon">✕</span><b>明确放弃</b><small>主动扣除 1 枚行动权</small></button>${circleTwo ? '<button class="action-button end" data-action="end-action"><span class="action-icon">↪</span><b>结束本轮行动</b><small>剩余标记轮末自然到期</small></button>' : ''}</div>
+    ${privateHtml}<div class="phase-steps"><span class="done"></span><span class="${circleTwo ? 'done' : ''}"></span></div></section>`;
+}
+function renderIntel(s) {
+  const c = s.my.lastIntel; if (!c) return '';
+  const result = c.type === 'event' ? `已自动结算：${c.actualDelta >= 0 ? '+' : ''}${c.actualDelta ?? c.delta ?? 0} 金币` : `完成时支付 ${c.cost} 金币，获得 ${c.reward} 金币；有效至第 ${c.expiresRound} 轮结束`;
+  return `<section class="panel"><div class="panel-head"><h2>你的调查结果</h2><small>仅自己可见 · 第 ${c.obtainedRound ?? s.round} 轮</small></div><div class="intel-result"><img src="/assets/${c.type === 'event' ? 'card-back-blue' : 'card-back-ochre'}.webp" alt="情报卡背"><div><b>${esc(c.name)}</b><p>${esc(c.effect)}</p><strong>${esc(result)}</strong>${s.my.role?.id === 'noah' ? '<small>诺亚调查额外获得 +1 金币</small>' : ''}</div></div></section>`;
 }
 function renderTradePanel(s) {
   if (s.phase !== 'trade') return '';
@@ -105,8 +144,8 @@ function renderTradePanel(s) {
   const me = s.players.find((p) => p.id === s.my.id); const canTrade = !me.tradedThisRound && s.round < 12;
   const openListings = tm.listings.filter((l) => l.status === 'open');
   const listings = tm.listings.length ? tm.listings.map((l) => {
-    const mine = l.sellerId === s.my.id; const canAccept = mine && !me.tradedThisRound;
-    const offers = l.offers.length ? l.offers.map((o) => `<div class="offer-row"><span>${esc(o.buyerName)} 出价 <b>${o.price}◉</b></span>${canAccept ? `<button class="button button-small button-primary" data-action="trade-accept" data-listing="${esc(l.id)}" data-offer="${esc(o.id)}">接受报价</button>` : ''}${o.buyerId === s.my.id ? `<button class="button button-small button-quiet" data-action="trade-withdraw" data-offer="${esc(o.id)}">撤回</button>` : ''}</div>`).join('') : '<small class="muted">暂无报价</small>';
+    const mine = l.sellerId === s.my.id; const canAccept = mine && l.status === 'open' && !me.tradedThisRound;
+    const offers = l.offers.length ? l.offers.map((o) => `<div class="offer-row"><span>${esc(o.buyerName)} 出价 <b>${o.price}◉</b></span>${canAccept ? `<button class="button button-small button-primary" data-action="trade-accept" data-listing="${esc(l.id)}" data-offer="${esc(o.id)}">接受报价</button>` : ''}${o.buyerId === s.my.id && l.status === 'open' ? `<button class="button button-small button-quiet" data-action="trade-withdraw" data-offer="${esc(o.id)}">撤回</button>` : ''}</div>`).join('') : '<small class="muted">暂无报价</small>';
     return `<div class="listing-card ${mine ? 'mine' : ''}"><div class="listing-head"><div><b>${esc(l.sellerName)}</b> 出售第 ${s.round + 1} 轮行动权</div><span>底价 ${l.askPrice}◉ · ${esc(l.status === 'open' ? '挂牌中' : l.status === 'accepted' ? '已成交' : l.status === 'expired' ? '已过期' : '已撤回')}</span></div><div class="offer-list">${offers}</div>${mine && l.status === 'open' ? `<button class="button button-small button-quiet" data-action="trade-cancel" data-listing="${esc(l.id)}">撤回挂牌</button>` : ''}</div>`;
   }).join('') : '<div class="status-line">还没有玩家挂牌。你可以先挂牌，也可以等待其他玩家。</div>';
   const listingOptions = openListings.filter((l) => l.sellerId !== s.my.id).map((l) => `<option value="${esc(l.id)}">${esc(l.sellerName)} · 底价 ${l.askPrice}◉</option>`).join('');
@@ -135,17 +174,17 @@ function renderGame() {
   const logs = [...s.logs].reverse().map((l) => `<div class="log-item"><time>${new Date(l.time).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</time>${esc(l.text)}</div>`).join('');
   const role = s.my.role;
   const auctionResults = s.auctionResults?.length ? `<div class="auction-results"><b>本轮竞拍结果</b>${s.auctionResults.map((r) => `<div>${esc(r.commissionName)}：${esc(r.result)}${r.winnerName ? ` · ${esc(r.winnerName)} ${r.bid}◉` : ''}</div>`).join('')}</div>` : '';
-  screen.innerHTML = `
+  renderScreen(`
     <div class="game-topline"><div class="round-mark"><strong>${String(s.round).padStart(2, '0')}</strong><span>OF 12 / 交易周期</span></div><div class="phase-pill">${esc(phaseName(s))}</div><button class="button button-quiet" data-action="copy-invite">邀请码 ${esc(s.code)} ↗</button></div>
     <div class="game-grid"><div class="main-column">
       ${event ? `<section class="event-panel"><img class="event-image" src="${esc(event.image)}" alt="${esc(event.name)}"><div class="event-copy"><div class="section-kicker">CURRENT EVENT / 本轮事件 ${esc(event.id)}</div><h2>${esc(event.name)}</h2><p>${esc(event.effect)}</p></div></section>` : ''}
       <section class="panel"><div class="panel-head"><h2>公共委托市场 / COMMISSION MARKET</h2><small>本轮公开 ${s.market.length} 张 · 密封竞拍</small></div><div class="market-grid">${market}</div>${auctionResults}</section>
-      ${renderAuctionPanel(s)}${renderActionPanel(s)}${renderTradePanel(s)}${s.phase === 'round_end' || s.phase === 'finished' ? renderPhasePanel(s) : ''}${renderChat(s)}
+      ${renderAuctionPanel(s)}${renderActionPanel(s)}${renderTradePanel(s)}${renderIntel(s)}${s.phase === 'round_end' || s.phase === 'finished' ? renderPhasePanel(s) : ''}${renderChat(s)}
     </div><aside class="side-column"><section class="panel"><div class="panel-head"><h2>交易所玩家</h2><small>${s.players.length} PLAYERS</small></div><div class="players-grid">${players}</div></section>
       ${role ? `<section class="panel"><div class="panel-head"><h2>你的身份卡</h2><small>ROLE / PUBLIC</small></div><div class="role-banner"><img src="${esc(role.image)}" alt="${esc(role.name)}"><div><b>${esc(role.name)}｜${esc(role.title)}</b><small>${esc(role.skill)}</small></div></div></section>` : ''}
       <section class="panel"><div class="panel-head"><h2>跨轮交易记录</h2><small>${s.contracts.length} CONTRACTS</small></div><div class="contract-list">${contracts}</div></section>
       <section class="panel log-panel"><div class="panel-head"><h2>中央账本 / 实时记录</h2><small>LIVE LOG</small></div><div class="log-list">${logs}</div></section>
-    </aside></div>`;
+    </aside></div>`, `${s.code}:${s.round}:${s.phase}:${s.my.canAct ? s.circle : 'wait'}`);
 }
 async function handleClick(event) {
   const button = event.target.closest('[data-action]'); if (!button) return;
@@ -161,11 +200,12 @@ async function handleClick(event) {
   if (action === 'auction-resolve') return sendCommand({ type: 'AUCTION_RESOLVE' });
   if (action === 'auction-submit' || action === 'auction-pass') {
     const commissionId = action === 'auction-pass' ? null : document.getElementById('auction-card')?.value || null;
+    if (action === 'auction-submit' && !commissionId) { showToast('请选择要竞拍的委托'); return; }
     const bid = Number(document.getElementById('auction-bid')?.value || 0);
     return sendCommand({ type: 'AUCTION_SUBMIT', commissionId, bid });
   }
   if (action === 'trade-list') return sendCommand({ type: 'TRADE_LIST', askPrice: Number(document.getElementById('trade-ask')?.value) });
-  if (action === 'trade-offer') return sendCommand({ type: 'TRADE_OFFER', listingId: document.getElementById('trade-listing')?.value, price: Number(document.getElementById('trade-offer-price')?.value) });
+  if (action === 'trade-offer') { const listingId = document.getElementById('trade-listing')?.value; if (!listingId) { showToast('请选择有效挂牌'); return; } return sendCommand({ type: 'TRADE_OFFER', listingId, price: Number(document.getElementById('trade-offer-price')?.value) }); }
   if (action === 'trade-accept') return sendCommand({ type: 'TRADE_ACCEPT_OFFER', listingId: button.dataset.listing, offerId: button.dataset.offer });
   if (action === 'trade-cancel') return sendCommand({ type: 'TRADE_CANCEL_LISTING', listingId: button.dataset.listing });
   if (action === 'trade-withdraw') return sendCommand({ type: 'TRADE_WITHDRAW_OFFER', offerId: button.dataset.offer });
@@ -179,7 +219,7 @@ document.addEventListener('submit', async (event) => {
   }
   if (event.target.id === 'chat-form') {
     event.preventDefault(); const input = event.target.elements.message; const message = input.value.trim(); if (!message) return;
-    await sendCommand({ type: 'CHAT_MESSAGE', message }); input.value = '';
+    if (await sendCommand({ type: 'CHAT_MESSAGE', message })) { const current = document.querySelector('#chat-form [name="message"]'); if (current && current.value === message) current.value = ''; }
   }
 });
 document.addEventListener('click', handleClick);

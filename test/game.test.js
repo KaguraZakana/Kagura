@@ -16,16 +16,16 @@ test('sealed auction keeps bids hidden until all players submit and resolves hig
  const {room,ids}=setup(); const card=room.market.find(c=>c.enabled); const bid=card.startPrice;
  applyCommand(room,ids[0],{type:'AUCTION_SUBMIT',commissionId:card.id,bid});
  assert.equal(room.phase,'auction'); assert.equal(makeView(room,ids[1]).auctionSubmittedCount,1);
- applyCommand(room,ids[1],{type:'AUCTION_SUBMIT',commissionId:card.id,bid:card.buyoutPrice});
+ applyCommand(room,ids[1],{type:'AUCTION_SUBMIT',commissionId:card.id,bid:card.startPrice+1});
  applyCommand(room,ids[2],{type:'AUCTION_SUBMIT',commissionId:null,bid:0});
  applyCommand(room,ids[3],{type:'AUCTION_SUBMIT',commissionId:null,bid:0});
  assert.equal(room.phase,'actions'); assert.equal(room.auctionResults.find(r=>r.commissionId===card.id).winnerId,ids[1]);
 });
-test('auction enforces start price and buyout cap',()=>{const {room,ids}=setup();const c=room.market.find(c=>c.enabled);assert.throws(()=>applyCommand(room,ids[0],{type:'AUCTION_SUBMIT',commissionId:c.id,bid:c.startPrice-1}),/报价必须/);});
-test('investigation is limited to two times; Noah gets one extra coin and random intel',()=>{
+test('auction enforces start price and affordability',()=>{const {room,ids}=setup();const c=room.market.find(c=>c.enabled);assert.throws(()=>applyCommand(room,ids[0],{type:'AUCTION_SUBMIT',commissionId:c.id,bid:c.startPrice-1}),/报价必须/);});
+test('Noah gets one extra coin and random intel',()=>{
  const {room,ids}=setup(['noah','ron','villa','edmund']); auctionPass(room,ids);
  applyCommand(room,ids[0],{type:'ACT',action:{type:'INVESTIGATE'}});
- assert.equal(room.players[0].investigationCount,1); assert.equal(room.players[0].coins,7);
+ assert.equal(room.players[0].investigationCount,1); assert.equal(room.players[0].coins,8);
  assert.ok(room.players[0].lastIntel); assert.equal(makeView(room,ids[1]).my.lastIntel,null);
 });
 test('each player can complete at most one public/private commission per round',()=>{const {room,ids}=setup();auctionPass(room,ids);const active=makeView(room,ids[0]).turnPlayerId;const p=room.players.find(p=>p.id===active);p.commissionCountThisRound=1;p.privateCommissions.push({id:'P01',type:'privateCommission',name:'回收废线缆',cost:0,reward:3,expiresRound:2});assert.throws(()=>applyCommand(room,active,{type:'ACT',action:{type:'PRIVATE_COMMISSION',commissionId:'P01'}}),/最多完成 1 张/);});
@@ -56,4 +56,48 @@ test('winner tie-break uses coins, commission count, sold count, then round-12 s
  room.players[0].coins=room.players[1].coins=room.players[2].coins=10;
  room.players[1].commissionCount=2;room.players[2].commissionCount=2;room.players[1].soldCount=1;room.players[2].soldCount=1;
  assert.equal(determineWinner(room).id,ids[1]);
+});
+
+test('six players have sufficient intel for Noah four and everyone else two',()=>{
+ const {room,playerId}=createRoom({hostName:'A',maxPlayers:6});
+ const ids=[playerId,...['B','C','D','E','F'].map(n=>joinRoom(room,n))];
+ startGame(room,playerId,()=>0,['noah','ron','villa','edmund','erin','margaret']);
+ assert.equal(room.intelDeck.length,14);
+ assert.equal(makeView(room,ids[0]).my.investigationLimit,4);
+ assert.equal(makeView(room,ids[1]).my.investigationLimit,2);
+ for(let r=1;r<=4;r++){
+  auctionPass(room,ids);
+  while(room.phase==='actions'){
+    const id=makeView(room,ids[0]).turnPlayerId, p=room.players.find(p=>p.id===id);
+    if(p.investigationCount<(p.roleId==='noah'?4:2)) applyCommand(room,id,{type:'ACT',action:{type:'INVESTIGATE'}});
+    else applyCommand(room,id,{type:'ABANDON'});
+  }
+  nextRound(room,ids[0]);
+ }
+ assert.equal(room.players[0].investigationCount,4); assert.equal(room.intelDeck.length,0);
+ assert.ok(makeView(room,ids[0]).my.lastIntel.effect);
+ assert.equal(makeView(room,ids[1]).my.investigationCount,2);
+});
+test('auction has no buyout, waits for all bids and accepts higher affordable bid',()=>{
+ const {room,ids}=setup(); const c=room.market.find(c=>c.enabled);
+ room.players[0].coins=30; room.players[1].coins=30;
+ applyCommand(room,ids[0],{type:'AUCTION_SUBMIT',commissionId:c.id,bid:10});
+ assert.equal(room.phase,'auction'); assert.throws(()=>applyCommand(room,ids[0],{type:'AUCTION_RESOLVE'}),/等待/);
+ applyCommand(room,ids[1],{type:'AUCTION_SUBMIT',commissionId:c.id,bid:11});
+ auctionPass(room,ids); assert.equal(room.auctionResults.find(x=>x.commissionId===c.id).winnerId,ids[1]);
+});
+test('competing trade offers do not erase unrelated offers or settle twice',()=>{
+ const {room,ids}=setup();auctionPass(room,ids);burnActions(room,ids);
+ applyCommand(room,ids[0],{type:'TRADE_LIST',askPrice:2});
+ applyCommand(room,ids[1],{type:'TRADE_LIST',askPrice:2});
+ const [l1,l2]=room.tradeMarket.listings;
+ applyCommand(room,ids[2],{type:'TRADE_OFFER',listingId:l1.id,price:3});
+ applyCommand(room,ids[3],{type:'TRADE_OFFER',listingId:l1.id,price:4});
+ const [o1,o2]=l1.offers;
+ applyCommand(room,ids[0],{type:'TRADE_ACCEPT_OFFER',listingId:l1.id,offerId:o1.id});
+ assert.throws(()=>applyCommand(room,ids[0],{type:'TRADE_ACCEPT_OFFER',listingId:l1.id,offerId:o2.id}));
+ assert.equal(room.contracts.length,1);
+ applyCommand(room,ids[3],{type:'TRADE_OFFER',listingId:l2.id,price:4});
+ applyCommand(room,ids[1],{type:'TRADE_ACCEPT_OFFER',listingId:l2.id,offerId:l2.offers[0].id});
+ assert.equal(room.contracts.length,2);
 });
