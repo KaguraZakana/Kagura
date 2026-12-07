@@ -145,7 +145,7 @@ function renderTrinkets(s){
  ${before&&owns(s,'L04')&&!used.L04?op('L04','支付2：增加行动权','',s.my.coins<2||s.my.allocatedActions>=2||(s.my.trinketLifetime.L04||0)>=2):''}
  ${(before||trade)&&owns(s,'L06')&&!used.L06?[1,2,3].map(n=>op('L06','风险投资 '+n,`data-amount="${n}"`,s.my.coins<n)).join(''):''}
  ${(trade||act)&&s.round<16&&owns(s,'S05')&&!used.S05?s.market.filter(c=>c.status==='unsold'&&!s.my.reservedIds.includes(c.id)).map(c=>op('S05','支付1保留：'+c.name,`data-card="${esc(c.id)}"`,s.my.coins<1)).join(''):''}
- ${canOp&&scrap&&!used.scrap?s.my.privateCommissions.filter(c=>c.expiresRound>=s.round).map(c=>op(scrap,'拆解：'+c.name,`data-card="${esc(c.id)}"`)).join(''):''}
+ ${canOp&&scrap&&!used.scrap?s.my.privateCommissions.filter(c=>c.expiresRound>=s.round&&(c.availableRound||0)<=s.round).map(c=>op(scrap,'拆解：'+c.name,`data-card="${esc(c.id)}"`)).join(''):''}
  ${canOp&&owns(s,'L07')&&!used.L07?op('L07','支付1：复印订单','',s.my.coins<1):''}
  ${(before||act)&&owns(s,'L11')&&!used.L11?op('L11','支付1：下张委托报酬+2','',s.my.coins<1):''}
  ${trade&&owns(s,'L12')&&!used.L12&&s.my.canSell?op('L12','支付1：卖方担保','',s.my.coins<1):''}

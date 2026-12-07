@@ -179,3 +179,54 @@ test('contract seal supports buying and selling without duplicating base action 
  applyCommand(room,ids[2],{type:'TRADE_OFFER',listingId:l1.id,price:2});applyCommand(room,ids[0],{type:'TRADE_ACCEPT_OFFER',listingId:l1.id,offerId:l1.offers[0].id});
  nextRound(room,ids[0]);assert.equal(room.players[0].actionTokens.length,1);assert.equal(room.players.reduce((n,p)=>n+p.actionTokens.length,0),4);
 });
+
+test('S04 re-roll and S09 insurance are real choices',()=>{
+ const {room,ids}=setup(['villa','ron','edmund','noah']);auctionPass(room,ids);room.currentEvent=EVENTS.find(e=>e.id==='E03');
+ const p=room.players[0];p.trinkets=['S04'];p.coins=10;
+ applyCommand(room,ids[0],{type:'ACT',action:{type:'WORK'}},()=>0);
+ assert.equal(p.pendingChoice.base,1);assert.equal(p.coins,10);
+ applyCommand(room,ids[0],{type:'WORK_CHOICE',reroll:true},()=>0.999);assert.equal(p.coins,12);
+ const q=room.players[1];q.trinkets=['S09'];q.coins=5;room.intelDeck=['I06'];
+ applyCommand(room,ids[1],{type:'ACT',action:{type:'INVESTIGATE',insured:true}},()=>0);assert.equal(q.coins,4);assert.equal(q.lastIntel.actualDelta,0);
+});
+test('S02 forecast is private, S11 deposit matures next round',()=>{
+ const {room,ids}=setup();const p=room.players[0];p.trinkets=['S02','S11'];p.coins=10;
+ applyCommand(room,ids[0],{type:'TRINKET_USE',id:'S02'});assert.equal(p.forecast.id,room.eventDeck[0]);assert.equal(makeView(room,ids[1]).my.forecast,null);
+ applyCommand(room,ids[0],{type:'TRINKET_USE',id:'S11'});assert.equal(p.coins,7);
+ auctionPass(room,ids);burnActions(room,ids);nextRound(room,ids[0]);assert.equal(p.coins,10);assert.equal(p.deposit,0);
+});
+test('S03 member discount and L11 reward boost stack with role cost',()=>{
+ const {room,ids}=setup();const p=room.players[2];p.trinkets=['S03','L11'];p.coins=20;room.currentEvent=EVENTS.find(e=>e.id==='E03');
+ const c=room.market.find(c=>c.enabled);applyCommand(room,p.id,{type:'TRINKET_USE',id:'L11'});
+ applyCommand(room,p.id,{type:'AUCTION_SUBMIT',commissionId:c.id,bid:3,memberDiscount:true});auctionPass(room,ids);
+ assert.equal(p.coins,19-1+c.reward+2);assert.equal(p.rewardBoost,false);
+});
+test('S05 reserves an exclusive unsold commission for next round',()=>{
+ const {room,ids}=setup();room.players[0].trinkets=['S05'];room.players[1].trinkets=['S05'];auctionPass(room,ids);burnActions(room,ids);
+ const c=room.market.find(c=>c.status==='unsold');applyCommand(room,ids[0],{type:'TRINKET_USE',id:'S05',cardId:c.id});
+ assert.throws(()=>applyCommand(room,ids[1],{type:'TRINKET_USE',id:'S05',cardId:c.id}));
+ const card=room.players[0].privateCommissions[0];assert.equal(card.availableRound,2);nextRound(room,ids[0]);assert.ok(!room.commissionDeck.includes(c.id));assert.ok(!room.commissionDiscard.includes(c.id));
+});
+test('L07 copies private order, L10 scraps it with shared limit',()=>{
+ const {room,ids}=setup();const p=room.players[0];p.trinkets=['L07','L10','S12'];p.coins=5;
+ applyCommand(room,p.id,{type:'TRINKET_USE',id:'L07'});const c=p.privateCommissions[0];assert.equal(p.coins,4);
+ applyCommand(room,p.id,{type:'TRINKET_USE',id:'L10',cardId:c.id});assert.equal(p.coins,7);assert.equal(p.privateCommissions.length,0);
+});
+test('L05 subsidy and L12 seller bond settle money once',()=>{
+ const {room,ids}=setup();auctionPass(room,ids);burnActions(room,ids);const seller=room.players[0],buyer=room.players[1];seller.trinkets=['L12'];buyer.trinkets=['L05'];seller.coins=5;buyer.coins=5;room.currentEvent=EVENTS.find(e=>e.id==='E03');
+ applyCommand(room,seller.id,{type:'TRINKET_USE',id:'L12'});applyCommand(room,seller.id,{type:'TRADE_LIST',askPrice:3});const l=room.tradeMarket.listings[0];
+ applyCommand(room,buyer.id,{type:'TRADE_OFFER',listingId:l.id,price:3,subsidy:true});applyCommand(room,seller.id,{type:'TRADE_ACCEPT_OFFER',listingId:l.id,offerId:l.offers[0].id});
+ assert.equal(seller.coins,10);assert.equal(buyer.coins,5); // Villa pays 1 and receives 1.
+});
+test('S07 S10 L08 L09 work modes yield their advertised income',()=>{
+ for(const [id,mode,coins,expected] of [['S07','steady',10,2],['S10','emergency',3,3],['L08','precision',10,3],['L09','double',10,3]]){
+   const {room,ids}=setup(['villa','ron','edmund','noah']);auctionPass(room,ids);room.currentEvent=EVENTS.find(e=>e.id==='E03');const p=room.players[0];p.trinkets=[id];p.coins=coins;
+   applyCommand(room,p.id,{type:'ACT',action:{type:'WORK',mode}},()=>0.99);assert.equal(p.coins-coins,expected);
+ }
+});
+test('S08 reduces private payment; L03 permits a second commission',()=>{
+ const {room,ids}=setup(['villa','ron','edmund','noah']);const p=room.players[0];p.trinkets=['S08','L03'];p.coins=10;p.actionTokens.push({...p.actionTokens[0],id:'extra-test'});
+ auctionPass(room,ids);room.currentEvent=EVENTS.find(e=>e.id==='E03');p.commissionCountThisRound=1;
+ p.privateCommissions.push({id:'P01',type:'privateCommission',name:'订单',cost:2,reward:4,expiresRound:2});
+ applyCommand(room,p.id,{type:'ACT',action:{type:'PRIVATE_COMMISSION',commissionId:'P01'}});assert.equal(p.coins,13);assert.equal(p.commissionCountThisRound,2);
+});

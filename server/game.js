@@ -383,6 +383,7 @@ function startRound(room, round, rng = Math.random) {
     player.firstCircleStatus = 'pending'; player.secondCircleStatus = 'pending'; player.tradedThisRound = false;
     player.boughtThisRound=false;player.soldThisRound=false;player.trinketUses={};player.pendingChoice=null;player.rewardBoost=false;player.sellerBond=false;player.forecast=null;
     if(player.deposit){player.coins+=player.deposit;addLog(room,`${player.name} 收回押金 ${player.deposit} 金币。`);player.deposit=0;}
+    for(const card of player.privateCommissions)if(card.originalCommissionId&&card.expiresRound<round)room.commissionDiscard.push(card.originalCommissionId);
     player.privateCommissions = player.privateCommissions.filter((card) => card.expiresRound >= round);
   }
   for (const contract of room.contracts) {
@@ -574,6 +575,7 @@ function executeAction(room, player, action, rng = Math.random) {
     const fee = effectiveCommissionCost(room, player, card);
     if (player.coins < fee) throw new Error(`金币不足：需要 ${fee} 金币`);
     payAndCompleteCommission(room, player, card, fee, '私人委托');
+    if(card.originalCommissionId)room.commissionDiscard.push(card.originalCommissionId);
     player.privateCommissions = player.privateCommissions.filter((c) => c.id !== card.id);
     completeNormalActionAfterCommission(room, player, `私人委托「${card.name}」`); return;
   }
@@ -586,6 +588,7 @@ function completeNormalActionAfterCommission(room, player, actionName) {
 }
 
 function operateTrinket(room,p,command,rng){
+ if((room.phase==='auction'&&Date.now()>=room.auctionDeadlineAt)||(room.phase==='trade'&&Date.now()>=room.tradeMarket.deadlineAt))throw new Error('本阶段已结束');
  const id=command.id,hasTurn=room.phase==='actions'&&playerAt(room,room.turnIndex)?.id===p.id&&!p.pendingChoice;
  const beforeBid=room.phase==='auction'&&!room.auctionSubmissions[p.id], trade=room.phase==='trade';
  if(!has(p,id))throw new Error('未拥有该奇物');
@@ -593,8 +596,8 @@ function operateTrinket(room,p,command,rng){
  if(id==='S11'){if(!(beforeBid||trade)||room.round===MAX_ROUNDS)throw new Error('此时不可存入');spend(p,2);useOnce(p,id);p.deposit=3;return;}
  if(id==='L04'){if(!beforeBid||p.actionTokens.length>=2||(p.trinketLifetime[id]||0)>=2)throw new Error('时间复制不可用');spend(p,2);useOnce(p,id);p.trinketLifetime[id]=(p.trinketLifetime[id]||0)+1;p.actionTokens.push({id:makeId('A'),source:'trinket',ownerId:p.id,status:'available'});return;}
  if(id==='L06'){if(!(beforeBid||trade))throw new Error('此时不可投资');const n=Number(command.amount);if(!Number.isInteger(n)||n<1||n>3)throw new Error('投入1—3金币');spend(p,n);useOnce(p,id);const win=rng()<0.5;if(win)p.coins+=2*n;addLog(room,`${p.name} 风险投资 ${win?'盈利':'亏损'} ${n} 金币。`);return;}
- if(id==='S05'){if(!(hasTurn||trade)||room.round===MAX_ROUNDS)throw new Error('此时不可保留流拍委托');const c=room.market.find(x=>x.id===command.cardId&&x.status==='unsold'&&!room.reservedIds.includes(x.id));if(!c)throw new Error('委托已被保留或不可用');spend(p,1);useOnce(p,id);room.reservedIds.push(c.id);p.privateCommissions.push({...c,id:makeId('P'),type:'privateCommission',effect:'保留的流拍委托',availableRound:room.round+1,expiresRound:room.round+1});return;}
- if(id==='S12'||id==='L10'){if(!(beforeBid||hasTurn||trade))throw new Error('此时不可拆解');const c=p.privateCommissions.find(x=>x.id===command.cardId&&x.expiresRound>=room.round);if(!c)throw new Error('无有效私人委托');useOnce(p,'scrap');p.privateCommissions=p.privateCommissions.filter(x=>x.id!==c.id);p.coins+=id==='L10'?3:2;return;}
+ if(id==='S05'){if(!(hasTurn||trade)||room.round===MAX_ROUNDS)throw new Error('此时不可保留流拍委托');const c=room.market.find(x=>x.id===command.cardId&&x.status==='unsold'&&!room.reservedIds.includes(x.id));if(!c)throw new Error('委托已被保留或不可用');spend(p,1);useOnce(p,id);room.reservedIds.push(c.id);p.privateCommissions.push({...c,id:makeId('P'),type:'privateCommission',effect:'保留的流拍委托',originalCommissionId:c.id,availableRound:room.round+1,expiresRound:room.round+1});return;}
+ if(id==='S12'||id==='L10'){if(!(beforeBid||hasTurn||trade))throw new Error('此时不可拆解');const c=p.privateCommissions.find(x=>x.id===command.cardId&&x.expiresRound>=room.round&&(x.availableRound??0)<=room.round);if(!c)throw new Error('无有效私人委托');useOnce(p,'scrap');if(c.originalCommissionId)room.commissionDiscard.push(c.originalCommissionId);p.privateCommissions=p.privateCommissions.filter(x=>x.id!==c.id);p.coins+=id==='L10'?3:2;return;}
  if(id==='L07'){if(!(beforeBid||hasTurn||trade))throw new Error('此时不可复印');spend(p,1);useOnce(p,id);p.privateCommissions.push({id:makeId('P'),type:'privateCommission',name:'复印订单',cost:1,reward:4,effect:'复印机生成的委托',image:'/assets/card-back-ochre.webp',expiresRound:Math.min(MAX_ROUNDS,room.round+1)});return;}
  if(id==='L11'){if(!(beforeBid||hasTurn))throw new Error('此时不可登记');spend(p,1);useOnce(p,id);p.rewardBoost=true;return;}
  if(id==='L12'){if(!trade||!canSell(p))throw new Error('此时不可登记');spend(p,1);useOnce(p,id);p.sellerBond=true;return;}
@@ -683,6 +686,7 @@ function applyCommand(room, playerId, command, rng = Math.random) {
   }
   if (room.phase === 'auction') {
     if (command.type === 'AUCTION_SUBMIT') {
+      if(Date.now()>=room.auctionDeadlineAt)throw new Error('竞拍时间已结束');
       if (room.auctionSubmissions[playerId]) throw new Error('你已经提交过本轮竞拍选择');
       const commissionId = command.commissionId || null;
       if (commissionId) {
@@ -723,6 +727,7 @@ function applyCommand(room, playerId, command, rng = Math.random) {
     throw new Error('行动阶段不支持该指令');
   }
   if (room.phase === 'trade') {
+    if(command.type!=='TRADE_CLOSE'&&Date.now()>=room.tradeMarket.deadlineAt)throw new Error('市场已结束');
     if (command.type === 'TRADE_LIST') { openListing(room, player, Number(command.askPrice)); return; }
     if (command.type === 'TRADE_OFFER') { placeOffer(room, player, command.listingId, Number(command.price),command.subsidy); return; }
     if (command.type === 'TRADE_ACCEPT_OFFER') { acceptOffer(room, player, command.listingId, command.offerId); return; }
@@ -743,7 +748,7 @@ function applyCommand(room, playerId, command, rng = Math.random) {
   if (command.type === 'ADVANCE_ROUND') {
     if (playerId !== room.hostId) throw new Error('只有房主可以推进轮次');
     if (room.phase !== 'round_end') throw new Error('当前轮次尚未完成');
-    room.commissionDiscard.push(...room.market.map((card) => card.id)); room.market = [];
+    room.commissionDiscard.push(...room.market.filter(card=>!room.reservedIds.includes(card.id)).map((card) => card.id)); room.market = [];
     room.startPlayerIndex = (room.startPlayerIndex + 1) % room.players.length;
     addLog(room, `起始玩家标记顺时针移交。准备进入第 ${room.round + 1} 轮。`);
     startRound(room, room.round + 1, rng); return;
