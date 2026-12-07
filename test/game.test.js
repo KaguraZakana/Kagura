@@ -101,3 +101,23 @@ test('competing trade offers do not erase unrelated offers or settle twice',()=>
  applyCommand(room,ids[1],{type:'TRADE_ACCEPT_OFFER',listingId:l2.id,offerId:l2.offers[0].id});
  assert.equal(room.contracts.length,2);
 });
+
+test('host can restart during auction, actions, trade, round_end and finished; preserves identities and clears game',()=>{
+ for(const phase of ['auction','actions','trade','round_end','finished']){
+  const {room,ids}=setup();
+  if(phase!=='auction') auctionPass(room,ids);
+  if(['trade','round_end','finished'].includes(phase)) burnActions(room,ids);
+  if(['round_end','finished'].includes(phase)) closeTrade(room,ids[0]);
+  if(phase==='finished'){for(let r=2;r<=12;r++){nextRound(room,ids[0]);auctionPass(room,ids);burnActions(room,ids);if(r<12)closeTrade(room,ids[0]);}}
+  assert.equal(room.phase,phase);
+  const code=room.code;
+  assert.throws(()=>applyCommand(room,ids[1],{type:'RESTART_ROOM'}),/只有房主/);
+  applyCommand(room,ids[0],{type:'RESTART_ROOM'});
+  assert.equal(room.code,code);assert.equal(room.status,'lobby');assert.equal(room.phase,'lobby');assert.equal(room.round,0);
+  assert.equal(room.gameEpoch,1);assert.deepEqual(room.players.map(p=>p.id),ids);
+  assert.ok(room.players.every(p=>p.coins===5&&p.roleId===null&&p.actionTokens.length===0));
+  assert.equal(room.contracts.length,0);assert.equal(room.auctionDeadlineAt,null);assert.equal(room.tradeMarket.deadlineAt,null);
+  assert.equal(makeView(room,ids[1]).gameEpoch,1);
+  startGame(room,ids[0],()=>0,['ron','villa','edmund','noah']);assert.equal(room.round,1);assert.equal(room.phase,'auction');
+ }
+});

@@ -113,7 +113,7 @@ const server = http.createServer(async (req, res) => {
   const pathname = url.pathname;
 
   if (req.method === 'GET' && pathname === '/api/health') {
-    json(res, 200, { ok: true, service: 'countdown-exchange', version: '3.3.1', rooms: rooms.size });
+    json(res, 200, { ok: true, service: 'countdown-exchange', version: '3.3.2', rooms: rooms.size });
     return;
   }
 
@@ -189,7 +189,8 @@ const server = http.createServer(async (req, res) => {
       const room = getRoom(code);
       if (!room) { json(res, 404, { error: '房间不存在或服务器已重启' }); return; }
       const command = body.command || {};
-      if (command.type !== 'CHAT_MESSAGE' && ((body.expectedRound != null && body.expectedRound !== room.round) || (body.expectedPhase != null && body.expectedPhase !== room.phase) || (body.expectedCircle != null && body.expectedCircle !== room.circle))) throw new Error('阶段已更新，请重新操作');
+      if (body.gameEpoch != null && body.gameEpoch !== (room.gameEpoch ?? 0)) throw new Error('本局已重开，请重新操作');
+      if (!['CHAT_MESSAGE', 'RESTART_ROOM'].includes(command.type) && ((body.expectedRound != null && body.expectedRound !== room.round) || (body.expectedPhase != null && body.expectedPhase !== room.phase) || (body.expectedCircle != null && body.expectedCircle !== room.circle))) throw new Error('阶段已更新，请重新操作');
       const draft = structuredClone(room);
       applyCommand(draft, body.playerId, command);
       draft.revision = room.revision + 1;

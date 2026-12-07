@@ -51,13 +51,15 @@ async function joinRoom(form) {
 function acceptView(view) {
   if (!view || view.code !== roomCode || view.my?.id !== playerId) return;
   if (roomState?.code === view.code && roomState.my?.id === view.my.id && Number(view.revision ?? 0) < Number(roomState.revision ?? 0)) return;
+  const restarted = roomState && (view.gameEpoch ?? 0) > (roomState.gameEpoch ?? 0);
   roomState = view; render();
+  if (restarted) showToast('房主已结束上一局，全员返回等待大厅');
 }
 async function sendCommand(command) {
   if (!roomCode || !playerId || commandPending) return false;
   commandPending = true;
   try {
-    const data = await request(`/api/rooms/${encodeURIComponent(roomCode)}/command`, { method: 'POST', body: JSON.stringify({ playerId, command, expectedRound: roomState?.round, expectedPhase: roomState?.phase, expectedCircle: roomState?.circle }) });
+    const data = await request(`/api/rooms/${encodeURIComponent(roomCode)}/command`, { method: 'POST', body: JSON.stringify({ playerId, command, gameEpoch: roomState?.gameEpoch, expectedRound: roomState?.round, expectedPhase: roomState?.phase, expectedCircle: roomState?.circle }) });
     acceptView(data.view); return true;
   } catch (error) { showToast(error.message); return false; }
   finally { commandPending = false; }
@@ -65,7 +67,7 @@ async function sendCommand(command) {
 function phaseName(s) {
   return ({ auction: '密封竞拍', actions: `第 ${s.circle} 圈行动`, trade: '行动权公开市场', round_end: '轮次待推进', finished: '终局结算' })[s.phase] || '准备中';
 }
-function render() { if (!roomState) return; if (roomState.status === 'lobby') renderLobby(); else renderGame(); }
+function render() { if (!roomState) return; if (roomState.status === 'lobby') { renderedScope = null; renderLobby(); } else renderGame(); }
 // Update same-phase DOM in place, preserving focused fields and local draft values.
 function syncNode(oldNode, newNode) {
   if (oldNode.nodeType !== newNode.nodeType || oldNode.nodeName !== newNode.nodeName || (oldNode.nodeType === 1 && oldNode.id !== newNode.id)) { oldNode.replaceWith(newNode.cloneNode(true)); return; }
@@ -176,6 +178,7 @@ function renderGame() {
   const auctionResults = s.auctionResults?.length ? `<div class="auction-results"><b>本轮竞拍结果</b>${s.auctionResults.map((r) => `<div>${esc(r.commissionName)}：${esc(r.result)}${r.winnerName ? ` · ${esc(r.winnerName)} ${r.bid}◉` : ''}</div>`).join('')}</div>` : '';
   renderScreen(`
     <div class="game-topline"><div class="round-mark"><strong>${String(s.round).padStart(2, '0')}</strong><span>OF 12 / 交易周期</span></div><div class="phase-pill">${esc(phaseName(s))}</div><button class="button button-quiet" data-action="copy-invite">邀请码 ${esc(s.code)} ↗</button></div>
+    <div class="room-controls" style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 16px">${s.my.isHost ? '<button class="button button-secondary" data-action="restart-room">结束本局 / 重新开局</button>' : ''}<button class="button button-quiet" data-action="leave-room">退出房间 / 返回首页</button></div>
     <div class="game-grid"><div class="main-column">
       ${event ? `<section class="event-panel"><img class="event-image" src="${esc(event.image)}" alt="${esc(event.name)}"><div class="event-copy"><div class="section-kicker">CURRENT EVENT / 本轮事件 ${esc(event.id)}</div><h2>${esc(event.name)}</h2><p>${esc(event.effect)}</p></div></section>` : ''}
       <section class="panel"><div class="panel-head"><h2>公共委托市场 / COMMISSION MARKET</h2><small>本轮公开 ${s.market.length} 张 · 密封竞拍</small></div><div class="market-grid">${market}</div>${auctionResults}</section>
@@ -190,7 +193,8 @@ async function handleClick(event) {
   const button = event.target.closest('[data-action]'); if (!button) return;
   const action = button.dataset.action;
   if (action === 'copy-invite') { const link = `${location.origin}/?room=${encodeURIComponent(roomCode || roomState?.code || '')}`; try { await navigator.clipboard.writeText(link); showToast('邀请链接已复制'); } catch { showToast(`邀请码：${roomCode || roomState?.code}`); } return; }
-  if (action === 'leave-room') { clearSession(); location.href = '/'; return; }
+  if (action === 'leave-room') { if (roomState?.status === 'playing' && !window.confirm('退出此页面不会结束其他玩家的游戏，你可以重新创建房间。确定退出？')) return; clearSession(); location.replace('/?new=1'); return; }
+  if (action === 'restart-room') { if (!window.confirm('确定结束本局？所有玩家将回到同一房间大厅，本局进度、金币和交易全部清零。')) return; return sendCommand({ type: 'RESTART_ROOM' }); }
   if (action === 'start-game') return sendCommand({ type: 'START_GAME' });
   if (action === 'work') return sendCommand({ type: 'ACT', action: { type: 'WORK' } });
   if (action === 'investigate') return sendCommand({ type: 'ACT', action: { type: 'INVESTIGATE' } });
@@ -237,6 +241,7 @@ setInterval(() => {
 }, 1000);
 async function restoreSession() {
   const params = new URLSearchParams(location.search); const inviteCode = params.get('room');
+  if (params.get('new') === '1') { clearSession(); history.replaceState(null, '', '/'); return; }
   if (inviteCode) { const input = document.getElementById('join-code'); if (input) input.value = inviteCode.toUpperCase(); }
   const raw = localStorage.getItem('ce-last-session'); if (!raw) return;
   try {

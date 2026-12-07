@@ -103,7 +103,7 @@ function createRoom({ hostName, maxPlayers = 6 } = {}) {
     market: [], auctionSubmissions: {}, auctionDeadlineAt: null, auctionResults: [],
     contracts: [], tradeMarket: { deadlineAt: null, listings: [] }, winnerId: null,
     logs: [{ id: makeId('L'), text: '第零贸易城连接成功。等待其他幸存者加入。', time: Date.now() }],
-    chatMessages: [], createdAt: Date.now(), revision: 0,
+    chatMessages: [], createdAt: Date.now(), revision: 0, gameEpoch: 0,
   };
   return { room, playerId: host.id };
 }
@@ -414,10 +414,19 @@ function determineWinner(room) {
   order.sort((a, b) => b.coins - a.coins || b.commissionCount - a.commissionCount || b.soldCount - a.soldCount || a.tieOffset - b.tieOffset);
   return order[0];
 }
+function restartRoom(room, playerId) {
+  if (playerId !== room.hostId) throw new Error('只有房主可以结束本局并重开');
+  if (room.status === 'lobby') throw new Error('已经在等待大厅');
+  const fresh = createRoom({ hostName: room.players.find(p => p.id === playerId).name, maxPlayers: room.maxPlayers }).room;
+  const players = room.players.map(p => ({ ...createPlayer(p.name, p.id === room.hostId), id: p.id }));
+  Object.assign(room, fresh, { code: room.code, hostId: room.hostId, players, createdAt: room.createdAt, revision: room.revision, gameEpoch: (room.gameEpoch ?? 0) + 1 });
+  addLog(room, '房主已结束上一局；全员返回等待大厅，可以重新开始。');
+}
 function applyCommand(room, playerId, command, rng = Math.random) {
   const player = playerById(room, playerId);
   if (!player) throw new Error('玩家身份无效');
   if (!command || typeof command.type !== 'string') throw new Error('指令无效');
+  if (command.type === 'RESTART_ROOM') { restartRoom(room, playerId); return; }
   if (command.type === 'START_GAME') { startGame(room, playerId, rng); return; }
   if (command.type === 'CHAT_MESSAGE') {
     if (!['auction', 'actions', 'trade', 'round_end'].includes(room.phase)) throw new Error('当前阶段不能发送消息');
@@ -505,7 +514,7 @@ function makeView(room, playerId) {
     offers: l.offers.map((o) => ({ ...o, buyerName: playerById(room, o.buyerId)?.name || o.buyerName })),
   }));
   return {
-    code: room.code, revision: room.revision, status: room.status, maxPlayers: room.maxPlayers, hostId: room.hostId,
+    code: room.code, revision: room.revision, gameEpoch: room.gameEpoch ?? 0, status: room.status, maxPlayers: room.maxPlayers, hostId: room.hostId,
     round: room.round, maxRounds: MAX_ROUNDS, phase: room.phase, circle: room.circle,
     startPlayerId: room.players[room.startPlayerIndex]?.id || null, turnPlayerId: activeActionPlayer?.id || null,
     auctionDeadlineAt: room.auctionDeadlineAt,

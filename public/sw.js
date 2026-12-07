@@ -1,4 +1,4 @@
-const CACHE = 'countdown-exchange-v331';
+const CACHE = 'countdown-exchange-v332';
 const SHELL = ['/', '/style.css', '/app.js', '/manifest.json'];
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
