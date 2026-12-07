@@ -19,7 +19,7 @@ const EVENTS = [
   { id: 'E03', name: '双班补贴', effect: '本轮连续行动基础奖励 +1 金币（由 2 变为 3）。', image: '/assets/event-e03.webp' },
   { id: 'E04', name: '紧急征税', effect: '揭示时每名玩家向银行交 1 金币；不足则交出全部现有金币，不负债。', image: '/assets/event-e04.webp' },
   { id: 'E05', name: '设备维修', effect: '本轮所有公共与私人委托费用 +1 金币。', image: '/assets/event-e05.webp' },
-  { id: 'E06', name: '工作限薪', effect: '本轮所有工作行动收入 -1 金币（基础 3 变 2，最低 1）。', image: '/assets/event-e06.webp' },
+  { id: 'E06', name: '工作限薪', effect: '本轮所有工作行动的随机基础收入 -1 金币，最低 1。', image: '/assets/event-e06.webp' },
   { id: 'E07', name: '最低保障', effect: '揭示时金币 ≤5 的玩家立即从银行获得 2 金币；资格按发钱前余额判定。', image: '/assets/event-e07.webp' },
   { id: 'E08', name: '封闭仓库', effect: '本轮公开 2 张委托，但第 2 张不可竞拍，公开后弃置。', image: '/assets/event-e08.webp' },
   { id: 'E09', name: '能源配给', effect: '本轮工作收入 -1 金币（最低 1）；所有公共与私人委托报酬 +1 金币。', image: '/assets/event-e09.webp' },
@@ -306,17 +306,18 @@ function assertActionTurn(room, playerId) {
   if (!availableTokens(active).length) throw new Error('没有可用行动权');
   return active;
 }
-function executeAction(room, player, action) {
+function executeAction(room, player, action, rng = Math.random) {
   const eventId = room.currentEvent?.id;
   if (action.type === 'WORK') {
     consumeToken(player, 'consumed');
-    let income = 3;
+    const baseIncome = 1 + Math.floor(rng() * 3);
+    let income = baseIncome;
     if (eventId === 'E01') income += 1;
     if (eventId === 'E06' || eventId === 'E09') income -= 1;
     income = Math.max(1, income);
     if (player.roleId === 'ron' && player.workCountThisRound === 0) income += 1;
     player.workCountThisRound += 1; player.coins += income;
-    completeNormalAction(room, player, `工作（+${income} 金币）`); return;
+    completeNormalAction(room, player, `工作（随机基础 ${baseIncome} 金币，实际 +${income} 金币）`); return;
   }
   if (action.type === 'INVESTIGATE') {
     if (room.round >= MAX_ROUNDS) throw new Error('第 12 轮不能调查');
@@ -472,7 +473,7 @@ function applyCommand(room, playerId, command, rng = Math.random) {
       if (room.circle !== 2) throw new Error('第一圈必须选择行动或明确放弃');
       active.secondCircleStatus = 'ended'; addLog(room, `${active.name} 结束本轮行动；未使用的行动权将在轮末自然到期。`); advanceActionTurn(room); return;
     }
-    if (command.type === 'ACT') { executeAction(room, active, command.action || {}); advanceActionTurn(room); return; }
+    if (command.type === 'ACT') { executeAction(room, active, command.action || {}, rng); advanceActionTurn(room); return; }
     throw new Error('行动阶段不支持该指令');
   }
   if (room.phase === 'trade') {

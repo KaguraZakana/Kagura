@@ -121,3 +121,19 @@ test('host can restart during auction, actions, trade, round_end and finished; p
   startGame(room,ids[0],()=>0,['ron','villa','edmund','noah']);assert.equal(room.round,1);assert.equal(room.phase,'auction');
  }
 });
+
+test('work rolls equal thirds for 1, 2, or 3 base coins and preserves role/event modifiers',()=>{
+ for(const [rng,base] of [[()=>0,1],[()=>0.34,2],[()=>0.999,3]]){
+   for(const [role,event,bonus] of [['villa','E03',0],['ron','E03',1],['villa','E01',1],['villa','E06',-1],['ron','E09',-1]]){
+     const {room,ids}=setup([role,role==='ron'?'villa':'ron','edmund','noah']);
+     auctionPass(room,ids);
+     room.currentEvent=EVENTS.find(e=>e.id===event);
+     const id=makeView(room,ids[0]).turnPlayerId;
+     assert.equal(id,ids[0]);
+     const p=room.players.find(p=>p.id===id), before=p.coins;
+     applyCommand(room,id,{type:'ACT',action:{type:'WORK'}},rng);
+     const expected=Math.max(1,base+(event==='E01'?1:(event==='E06'||event==='E09')?-1:0))+(role==='ron'?1:0);
+     assert.equal(p.coins-before,expected);
+   }
+ }
+});
