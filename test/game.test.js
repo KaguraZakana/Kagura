@@ -1,17 +1,17 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createRoom, joinRoom, startGame, applyCommand, makeView, determineWinner, EVENTS, COMMISSIONS, MAX_ROUNDS } = require('../server/game');
+const { createRoom, joinRoom, startGame, applyCommand, makeView, determineWinner, EVENTS, COMMISSIONS, MAX_ROUNDS, TRINKETS, resolveShop } = require('../server/game');
 function setup(roleIds=['ron','villa','edmund','noah']) {
   const {room,playerId:a}=createRoom({hostName:'A',maxPlayers:4});
   const ids=[a,joinRoom(room,'B'),joinRoom(room,'C'),joinRoom(room,'D')];
   startGame(room,a,()=>0,roleIds); return {room,ids};
 }
-function auctionPass(room,ids) { for(const id of ids) if(!room.auctionSubmissions[id]) applyCommand(room,id,{type:'AUCTION_SUBMIT',commissionId:null,bid:0}); }
+function auctionPass(room,ids) { if(room.phase==='shop')resolveShop(room); for(const id of ids) if(!room.auctionSubmissions[id]) applyCommand(room,id,{type:'AUCTION_SUBMIT',commissionId:null,bid:0}); }
 function burnActions(room,ids) { while(room.phase==='actions') { const id=makeView(room,ids[0]).turnPlayerId; applyCommand(room,id,{type:'ABANDON'}); } }
 function closeTrade(room,id) { if(room.phase==='trade') applyCommand(room,id,{type:'TRADE_CLOSE'}); }
 function nextRound(room,id) { closeTrade(room,id); if(room.phase==='round_end') applyCommand(room,id,{type:'ADVANCE_ROUND'}); }
-test('V3.3 uses twelve events and twelve public commissions',()=>{assert.equal(MAX_ROUNDS,12);assert.equal(EVENTS.length,12);assert.equal(COMMISSIONS.length,12);});
+test('V3.3 uses sixteen events and sixteen public commissions',()=>{assert.equal(MAX_ROUNDS,16);assert.equal(EVENTS.length,16);assert.equal(COMMISSIONS.length,16);});
 test('sealed auction keeps bids hidden until all players submit and resolves highest bid',()=>{
  const {room,ids}=setup(); const card=room.market.find(c=>c.enabled); const bid=card.startPrice;
  applyCommand(room,ids[0],{type:'AUCTION_SUBMIT',commissionId:card.id,bid});
@@ -37,22 +37,22 @@ test('action-right market listing and offer create next-round contract',()=>{
  assert.equal(room.contracts.length,1);assert.equal(room.contracts[0].executeRound,2);
  nextRound(room,ids[0]);assert.equal(room.round,2);assert.equal(room.players[0].actionTokens.filter(t=>t.status==='available').length,0);assert.equal(room.players[1].actionTokens.filter(t=>t.status==='available').length,2);
 });
-test('full game runs twelve rounds and finishes with one winner',()=>{
+test('full game runs sixteen rounds and finishes with one winner',()=>{
  const {room,ids}=setup();
- for(let r=1;r<=12;r++){
+ for(let r=1;r<=16;r++){
    assert.equal(room.round,r);auctionPass(room,ids);burnActions(room,ids);
-   if(r<12) nextRound(room,ids[0]);
+   if(r<16) nextRound(room,ids[0]);
  }
- assert.equal(room.status,'finished');assert.equal(room.round,12);assert.ok(room.players.some(p=>p.id===room.winnerId));
+ assert.equal(room.status,'finished');assert.equal(room.round,16);assert.ok(room.players.some(p=>p.id===room.winnerId));
 });
-test('no investigation or next-round action sale in round twelve',()=>{
+test('no investigation or next-round action sale in round sixteen',()=>{
  const {room,ids}=setup();
- for(let r=1;r<12;r++){auctionPass(room,ids);burnActions(room,ids);nextRound(room,ids[0]);}
+ for(let r=1;r<16;r++){auctionPass(room,ids);burnActions(room,ids);nextRound(room,ids[0]);}
  auctionPass(room,ids);const active=makeView(room,ids[0]).turnPlayerId;
- assert.throws(()=>applyCommand(room,active,{type:'ACT',action:{type:'INVESTIGATE'}}),/第 12 轮不能调查/);
+ assert.throws(()=>applyCommand(room,active,{type:'ACT',action:{type:'INVESTIGATE'}}),/第 16 轮不能调查/);
 });
-test('winner tie-break uses coins, commission count, sold count, then round-12 start order',()=>{
- const {room,ids}=setup();room.roundTwelveStartPlayerIndex=1;
+test('winner tie-break uses coins, commission count, sold count, then round-16 start order',()=>{
+ const {room,ids}=setup();room.roundFinalStartPlayerIndex=1;
  room.players[0].coins=room.players[1].coins=room.players[2].coins=10;
  room.players[1].commissionCount=2;room.players[2].commissionCount=2;room.players[1].soldCount=1;room.players[2].soldCount=1;
  assert.equal(determineWinner(room).id,ids[1]);
@@ -108,7 +108,7 @@ test('host can restart during auction, actions, trade, round_end and finished; p
   if(phase!=='auction') auctionPass(room,ids);
   if(['trade','round_end','finished'].includes(phase)) burnActions(room,ids);
   if(['round_end','finished'].includes(phase)) closeTrade(room,ids[0]);
-  if(phase==='finished'){for(let r=2;r<=12;r++){nextRound(room,ids[0]);auctionPass(room,ids);burnActions(room,ids);if(r<12)closeTrade(room,ids[0]);}}
+  if(phase==='finished'){for(let r=2;r<=16;r++){nextRound(room,ids[0]);auctionPass(room,ids);burnActions(room,ids);if(r<16)closeTrade(room,ids[0]);}}
   assert.equal(room.phase,phase);
   const code=room.code;
   assert.throws(()=>applyCommand(room,ids[1],{type:'RESTART_ROOM'}),/只有房主/);
@@ -136,4 +136,46 @@ test('work rolls equal thirds for 1, 2, or 3 base coins and preserves role/event
      assert.equal(p.coins-before,expected);
    }
  }
+});
+
+test('two shops offer three private choices and charge once, then advance automatically',()=>{
+ const {room,ids}=setup();assert.equal(TRINKETS.length,24);
+ for(let r=1;r<=10;r++){
+   if(r===5||r===10){
+     assert.equal(room.phase,'shop');const v=makeView(room,ids[0]);assert.equal(v.shop.choices.length,3);assert.equal(new Set(v.shop.choices.map(c=>c.id)).size,3);
+     assert.equal(v.shop.tier,r===5?'small':'large');assert.equal(v.shop.choices.every(c=>c.tier===v.shop.tier),true);
+     const p=room.players[0];p.coins=20;const c=v.shop.choices[0];applyCommand(room,ids[0],{type:'BUY_TRINKET',id:c.id});assert.equal(p.coins,20-c.price);
+     assert.throws(()=>applyCommand(room,ids[0],{type:'BUY_TRINKET',id:c.id}));
+     for(const id of ids.slice(1))applyCommand(room,id,{type:'BUY_TRINKET',id:null});assert.equal(room.phase,'auction');
+   }
+   auctionPass(room,ids);burnActions(room,ids);nextRound(room,ids[0]);
+ }
+ assert.equal(room.players[0].trinkets.length,2);
+});
+test('trinket work boosts base and fixed work works',()=>{
+ const {room,ids}=setup(['villa','ron','edmund','noah']);auctionPass(room,ids);room.currentEvent=EVENTS.find(e=>e.id==='E03');
+ const p=room.players[0];p.trinkets=['S01','L01'];p.coins=10;
+ applyCommand(room,ids[0],{type:'ACT',action:{type:'WORK',mode:'over',boost:true}},()=>0.999);
+ assert.equal(p.coins,21);
+});
+test('time copier adds one token and risk is bounded',()=>{
+ const {room,ids}=setup();const p=room.players[0];p.trinkets=['L04','L06'];p.coins=10;
+ applyCommand(room,ids[0],{type:'TRINKET_USE',id:'L04'});assert.equal(p.actionTokens.length,2);assert.equal(p.coins,8);
+ assert.throws(()=>applyCommand(room,ids[0],{type:'TRINKET_USE',id:'L04'}));
+ applyCommand(room,ids[0],{type:'TRINKET_USE',id:'L06',amount:3},()=>0);assert.equal(p.coins,11);
+});
+test('intel terminal adds two investigations and waits for private selection',()=>{
+ const {room,ids}=setup(['noah','villa','edmund','ron']);room.players[0].trinkets=['L02'];auctionPass(room,ids);
+ assert.equal(makeView(room,ids[0]).my.investigationLimit,6);
+ applyCommand(room,ids[0],{type:'ACT',action:{type:'INVESTIGATE'}},()=>0);
+ const v=makeView(room,ids[0]);assert.equal(v.my.pendingChoice.cards.length,2);assert.equal(makeView(room,ids[1]).my.pendingChoice,null);
+ applyCommand(room,ids[0],{type:'INTEL_CHOICE',id:v.my.pendingChoice.cards[0].id});assert.equal(room.players[0].investigationCount,1);
+});
+test('contract seal supports buying and selling without duplicating base action rights',()=>{
+ const {room,ids}=setup();auctionPass(room,ids);burnActions(room,ids);room.players[0].trinkets=['S06'];room.players.forEach(p=>p.coins=10);
+ applyCommand(room,ids[0],{type:'TRADE_LIST',askPrice:2});applyCommand(room,ids[1],{type:'TRADE_LIST',askPrice:2});
+ const [l1,l2]=room.tradeMarket.listings;
+ applyCommand(room,ids[0],{type:'TRADE_OFFER',listingId:l2.id,price:2});applyCommand(room,ids[1],{type:'TRADE_ACCEPT_OFFER',listingId:l2.id,offerId:l2.offers[0].id});
+ applyCommand(room,ids[2],{type:'TRADE_OFFER',listingId:l1.id,price:2});applyCommand(room,ids[0],{type:'TRADE_ACCEPT_OFFER',listingId:l1.id,offerId:l1.offers[0].id});
+ nextRound(room,ids[0]);assert.equal(room.players[0].actionTokens.length,1);assert.equal(room.players.reduce((n,p)=>n+p.actionTokens.length,0),4);
 });

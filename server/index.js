@@ -4,7 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { URL } = require('node:url');
-const { createRoom, joinRoom, applyCommand, makeView, resolveAuction, closeTradeMarket } = require('./game');
+const { createRoom, joinRoom, applyCommand, makeView, resolveAuction, closeTradeMarket, resolveShop, resolvePending } = require('./game');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -113,7 +113,7 @@ const server = http.createServer(async (req, res) => {
   const pathname = url.pathname;
 
   if (req.method === 'GET' && pathname === '/api/health') {
-    json(res, 200, { ok: true, service: 'countdown-exchange', version: '3.3.3', rooms: rooms.size });
+    json(res, 200, { ok: true, service: 'countdown-exchange', version: '3.4.0', rooms: rooms.size });
     return;
   }
 
@@ -225,7 +225,9 @@ const server = http.createServer(async (req, res) => {
 setInterval(() => {
   for (const room of rooms.values()) {
     try {
-      if (room.phase === 'auction' && room.auctionDeadlineAt && Date.now() >= room.auctionDeadlineAt) {
+      if(room.phase==='shop'&&room.shop?.deadlineAt&&Date.now()>=room.shop.deadlineAt){resolveShop(room);room.revision++;broadcast(room.code);}
+      else if(room.phase==='actions'&&resolvePending(room)){room.revision++;broadcast(room.code);}
+      else if (room.phase === 'auction' && room.auctionDeadlineAt && Date.now() >= room.auctionDeadlineAt) {
         resolveAuction(room);
         room.revision += 1;
         broadcast(room.code);
