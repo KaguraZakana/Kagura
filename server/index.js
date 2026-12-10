@@ -113,7 +113,7 @@ const server = http.createServer(async (req, res) => {
   const pathname = url.pathname;
 
   if (req.method === 'GET' && pathname === '/api/health') {
-    json(res, 200, { ok: true, service: 'countdown-exchange', version: '3.4.1', rooms: rooms.size });
+    json(res, 200, { ok: true, service: 'countdown-exchange', version: '3.4.2', rooms: rooms.size });
     return;
   }
 

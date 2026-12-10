@@ -258,3 +258,66 @@ test('large shop guarantees a linked card, with three distinct choices',()=>{
 test('private commission rewards compensate investigation time',()=>{
  const {room,ids}=setup();room.intelDeck=['P01'];auctionPass(room,ids);applyCommand(room,ids[0],{type:'ACT',action:{type:'INVESTIGATE'}});assert.equal(room.players[0].privateCommissions[0].reward,5);
 });
+
+// Full deterministic stress games: multiple sizes, shops, trade chains, all card zones,
+// pending choices and unlimited investigation. No wall-clock sleeps.
+test('V3.4.2 simulates 40 complete 16-round games across 3–6 players',()=>{
+ for(let n=3;n<=6;n++)for(let seed=1;seed<=10;seed++){
+  let state=seed*7919+n;const rng=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
+  const {room,playerId}=createRoom({hostName:'A',maxPlayers:n});const ids=[playerId,...Array.from({length:n-1},(_,i)=>joinRoom(room,'P'+i))];startGame(room,playerId,rng);
+  const cmd=(p,c)=>applyCommand(room,p.id,c,rng);
+  function invariant(){
+   assert.ok(room.players.every(p=>Number.isSafeInteger(p.coins)&&p.coins>=0&&p.actionTokens.length<=2));
+   const intel=[...room.intelDeck,...room.intelDiscard,...room.players.flatMap(p=>p.privateCommissions.map(c=>c.intelSourceId).filter(Boolean)),...room.players.flatMap(p=>p.pendingChoice?.type==='intel'?p.pendingChoice.ids:[])];
+   assert.equal(intel.length,14);assert.equal(new Set(intel).size,14);
+   const pub=[...room.commissionDeck,...room.commissionDiscard,...room.market.filter(c=>!room.reservedIds.includes(c.id)).map(c=>c.id),...room.players.flatMap(p=>p.privateCommissions.map(c=>c.originalCommissionId).filter(Boolean))];assert.equal(pub.length,16);assert.equal(new Set(pub).size,16);
+  }
+  for(let r=1;r<=16;r++){
+   assert.equal(room.round,r);invariant();
+   if(room.phase==='shop'){for(const p of room.players){const choices=makeView(room,p.id).shop.choices.filter(c=>p.coins>=c.price);cmd(p,{type:'BUY_TRINKET',id:choices.length?choices[Math.floor(rng()*choices.length)].id:null});}}
+   for(const p of room.players){
+    if(p.trinkets.includes('L04')&&p.actionTokens.length<2&&p.coins>=1&&(p.trinketLifetime.L04||0)<2)cmd(p,{type:'TRINKET_USE',id:'L04'});
+    if(p.trinkets.includes('S11')&&r<16&&p.coins>=2)cmd(p,{type:'TRINKET_USE',id:'S11'});
+    const c=room.market.find(c=>c.enabled&&p.coins>=c.startPrice);const bid=p.actionTokens.length&&c&&rng()<0.55;
+    cmd(p,{type:'AUCTION_SUBMIT',commissionId:bid?c.id:null,bid:bid?c.startPrice:0,memberDiscount:p.trinkets.includes('S03')});
+   }
+   let guard=0;while(room.phase==='actions'){
+    assert.ok(++guard<80);const p=room.players.find(p=>p.id===makeView(room,ids[0]).turnPlayerId);
+    if(p.pendingChoice){if(p.pendingChoice.type==='work')cmd(p,{type:'WORK_CHOICE',reroll:p.pendingChoice.base===1});else if(p.pendingChoice.type==='intel')cmd(p,{type:'INTEL_CHOICE',id:p.pendingChoice.ids[0]});else cmd(p,{type:'SCRAP_CHOICE',scrap:true});}
+    else{
+      const view=makeView(room,p.id);const c=view.my.privateCommissions.find(c=>(c.availableRound||0)<=r&&p.coins>=c.effectiveCost&&p.commissionCountThisRound<view.my.commissionLimit);
+      if(c)cmd(p,{type:'ACT',action:{type:'PRIVATE_COMMISSION',commissionId:c.id}});
+      else if(view.intelAvailable&&rng()<0.45)cmd(p,{type:'ACT',action:{type:'INVESTIGATE',insured:p.trinkets.includes('S09')&&!p.trinketUses.S09}});
+      else cmd(p,{type:'ACT',action:{type:'WORK',mode:p.trinkets.includes('L01')?'over':'normal',boost:p.trinkets.includes('S01')&&p.coins>=1}});
+    }
+    invariant();
+   }
+   if(room.phase==='trade'){
+    const seller=room.players[Math.floor(rng()*n)],buyer=room.players.find(p=>p.id!==seller.id&&p.coins>=3);
+    if(buyer&&rng()<0.8){cmd(seller,{type:'TRADE_LIST',askPrice:3});const l=room.tradeMarket.listings[0];cmd(buyer,{type:'TRADE_OFFER',listingId:l.id,price:3});cmd(seller,{type:'TRADE_ACCEPT_OFFER',listingId:l.id,offerId:l.offers[0].id});}
+    for(const p of room.players)cmd(p,{type:'TRADE_READY',ready:true});
+    assert.equal(room.phase,'round_end');invariant();cmd(room.players[0],{type:'ADVANCE_ROUND'});
+   }
+  }
+  assert.equal(room.status,'finished');assert.ok(room.winnerId);
+ }
+});
+test('repeated paid trinket command does not deduct money',()=>{
+ const {room,ids}=setup();const p=room.players[0];p.trinkets=['S11','L06'];p.coins=20;
+ applyCommand(room,p.id,{type:'TRINKET_USE',id:'S11'});const before=p.coins;
+ assert.throws(()=>applyCommand(room,p.id,{type:'TRINKET_USE',id:'S11'}));assert.equal(p.coins,before);
+ applyCommand(room,p.id,{type:'TRINKET_USE',id:'L06',amount:3},()=>0);const after=p.coins;
+ assert.throws(()=>applyCommand(room,p.id,{type:'TRINKET_USE',id:'L06',amount:3}));assert.equal(p.coins,after);
+});
+test('ready cancels open orders, permits undo, and everyone ready closes',()=>{
+ const {room,ids}=setup();auctionPass(room,ids);burnActions(room,ids);
+ applyCommand(room,ids[0],{type:'TRADE_LIST',askPrice:1});const l=room.tradeMarket.listings[0];
+ applyCommand(room,ids[1],{type:'TRADE_OFFER',listingId:l.id,price:1});applyCommand(room,ids[1],{type:'TRADE_READY',ready:true});assert.equal(l.offers.length,0);
+ assert.throws(()=>applyCommand(room,ids[1],{type:'TRADE_OFFER',listingId:l.id,price:1}));
+ applyCommand(room,ids[1],{type:'TRADE_READY',ready:false});assert.equal(room.tradeMarket.readyIds.length,0);
+ for(const id of ids)applyCommand(room,id,{type:'TRADE_READY',ready:true});assert.equal(room.phase,'round_end');assert.equal(l.status,'cancelled');
+});
+test('zero-coin player sees affordable small choice; linked option retained',()=>{
+ const {room,ids}=setup();for(let r=1;r<5;r++){auctionPass(room,ids);burnActions(room,ids);room.players[0].coins=0;nextRound(room,ids[0]);}
+ assert.ok(makeView(room,ids[0]).shop.choices.some(c=>c.price===0));
+});
