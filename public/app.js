@@ -101,12 +101,12 @@ function renderLobby() {
     <div class="lobby-grid"><section class="panel"><div class="panel-head"><h2>已连接玩家</h2><small>${s.players.length} / ${s.maxPlayers} PLAYERS</small></div><div class="player-list">${players}</div><div class="rule-note" style="margin-top:16px">房间邀请码可以发给朋友。所有玩家进入同一房间后，由房主启动十六轮交易周期。</div></section>
     <aside class="panel lobby-info"><div class="section-kicker">SESSION CONTROL</div><h2 style="margin:0">准备启动</h2><div class="lobby-status">${s.players.length < 3 ? `还差 ${3 - s.players.length} 名玩家即可开始。` : '人数满足开局条件。'}</div>
     <button class="button button-primary" data-action="copy-invite">复制邀请链接 ↗</button>${s.my.isHost ? `<button class="button button-secondary" data-action="start-game" ${canStart ? '' : 'disabled'}>启动交易周期</button>` : '<div class="rule-note">等待房主启动游戏。角色卡会在开局后自动分配。</div>'}
-    <div class="rule-note"><b>本局规则</b><br>3—6 人 / 16 轮 / 每人初始 5 金币<br>第5轮小型奇物，第10轮大型奇物，三选一；公共委托采用密封竞拍，无买断；调查普通角色整局最多 2 次，诺亚最多 4 次。<br>行动权市场每轮开放 60 秒；第 16 轮直接终局。</div><button class="button button-quiet" data-action="leave-room">返回入口</button></aside></div>`;
+    <div class="rule-note"><b>本局规则</b><br>3—6 人 / 16 轮 / 每人初始 5 金币<br>第5轮小型奇物，第10轮大型奇物，三选一；公共委托采用密封竞拍，无买断；调查不限次数，每次消耗1行动权。<br>行动权市场每轮开放 60 秒；第 16 轮直接终局。</div><button class="button button-quiet" data-action="leave-room">返回入口</button></aside></div>`;
 }
 function renderPlayerCard(p, s) {
   const active = p.id === s.turnPlayerId; const isMe = p.id === s.my.id; const roleImage = p.role?.image || '/assets/card-back-ochre.webp';
   const turnText = active ? `正在进行第 ${s.circle} 圈行动` : '';
-  return `<div class="player-card ${active ? 'active' : ''} ${isMe ? 'me' : ''}"><img class="player-portrait" src="${esc(roleImage)}" alt="${esc(p.role?.name || '角色卡')}" loading="lazy"><div class="player-data"><strong>${esc(p.name)} ${isMe ? '· 你' : ''}</strong><small>${esc(p.role ? `${p.role.name}｜${p.role.title}` : '未分配角色')}</small><div class="player-stats"><span>◉ <b>${p.coins}</b></span><span>行动 <b>${p.availableActions}</b></span><span>委托 <b>${p.commissionCount}</b></span><span>售出 <b>${p.soldCount}</b></span><span>调查 <b>${p.investigationCount}/${p.investigationLimit ?? 2}</b></span></div>${turnText ? `<div class="turn-label">◆ ${esc(turnText)}</div>` : ''}</div></div>`;
+  return `<div class="player-card ${active ? 'active' : ''} ${isMe ? 'me' : ''}"><img class="player-portrait" src="${esc(roleImage)}" alt="${esc(p.role?.name || '角色卡')}" loading="lazy"><div class="player-data"><strong>${esc(p.name)} ${isMe ? '· 你' : ''}</strong><small>${esc(p.role ? `${p.role.name}｜${p.role.title}` : '未分配角色')}</small><div class="player-stats"><span>◉ <b>${p.coins}</b></span><span>行动 <b>${p.availableActions}</b></span><span>委托 <b>${p.commissionCount}</b></span><span>售出 <b>${p.soldCount}</b></span><span>调查 <b>${p.investigationCount}</b></span></div>${turnText ? `<div class="turn-label">◆ ${esc(turnText)}</div>` : ''}</div></div>`;
 }
 function renderMarketCard(card, s) {
   const completed = card.status === 'completed'; const disabled = !card.enabled;
@@ -125,11 +125,12 @@ function renderShop(s){
 function renderWorkControls(s){
  const options=[['normal','普通随机1—3'],['over','超负荷1—6','L01'],['steady','固定2','S07'],['emergency','应急固定3','S10'],['precision','精密固定4（投入1）','L08'],['double','两次取高','L09']].filter(x=>!x[2]||owns(s,x[2]));
  if(options.length===1&&!owns(s,'S01')&&!owns(s,'S04'))return '';
- return `<div class="trinket-operations"><label>工作方式</label><select id="work-mode">${options.map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select>${owns(s,'S01')?`<label><input type="checkbox" id="work-boost"> 废品加工机：支付1金币，基础收入翻倍</label>`:''}</div>`;
+ return `<div class="trinket-operations"><label>工作方式</label><select id="work-mode">${options.map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select>${owns(s,'S01')?`<label><input type="checkbox" id="work-boost"> 废品加工机：支付1金币，基础收入翻倍（最高8）</label>`:''}</div>`;
 }
 function renderPending(s){
  const p=s.my.pendingChoice;if(!p)return '';
- if(p.type==='work')return `<section class="action-panel"><h2>工作抽取结果：${p.base} 金币</h2><p>备用工具箱：可花1金币重抽，必须接受新结果；30秒未选择自动保留。</p>${btn('work-keep','保留')}${btn('work-reroll','支付1金币重抽','',s.my.coins<1)}</section>`;
+ if(p.type==='scrap')return `<section class="action-panel"><h2>回收经营 · 刚获得的私人委托</h2><p>可以保留委托，或立即拆解获得${owns(s,'L10')?3:2}金币；15秒后默认保留。</p>${btn('scrap-keep','保留委托')}${btn('scrap-now','立即拆解')}</section>`;
+ if(p.type==='work')return `<section class="action-panel"><h2>工作抽取结果：${p.base} 金币</h2><p>备用工具箱：可免费重抽，必须接受新结果；30秒未选择自动保留。</p>${btn('work-keep','保留')}${btn('work-reroll','免费重抽')}</section>`;
  return `<section class="action-panel"><h2>情报终端 · 二选一</h2><p>30秒未选择自动结算第一张。</p>${p.cards.map(c=>`<div class="trinket-card"><b>${esc(c.name)}</b><p>${esc(c.effect)}${c.type==='privateCommission'?`（费用${c.cost}，报酬${c.reward}）`:''}</p>${btn('intel-choose','选择此情报',`data-id="${esc(c.id)}"`)}</div>`).join('')}</section>`;
 }
 function renderTrinkets(s){
@@ -138,11 +139,11 @@ function renderTrinkets(s){
  const used=s.my.trinketUses||{},canOp=(before||trade||act), op=(id,label,extra='',disabled=false)=>btn('trinket-use',label,`data-id="${id}" ${extra}`,disabled);
  const scrap=owns(s,'L10')?'L10':owns(s,'S12')?'S12':null;
  return `<section class="panel trinket-panel"><div class="panel-head"><h2>我的奇物</h2><small>经营路线</small></div><div class="trinket-grid">${cards.map(c=>`<article class="trinket-card ${c.tier}"><small>${c.id}</small><b>${esc(c.name)}</b><p>${esc(c.effect)}</p></article>`).join('')}</div><div class="trinket-operations">
- ${(before||trade)&&s.round<16&&owns(s,'S02')&&!used.S02?op('S02','支付1：查看下轮事件','',s.my.coins<1):''}
+ ${(before||trade)&&s.round<16&&owns(s,'S02')&&!used.S02?op('S02','免费查看下轮事件'):''}
  ${s.my.forecast?`<p>私密预告：${esc(s.my.forecast.name)} · ${esc(s.my.forecast.effect)}</p>`:''}
  ${(before||trade)&&s.round<16&&owns(s,'S11')&&!used.S11?op('S11','存2金币，下轮收3','',s.my.coins<2):''}
  ${s.my.deposit?`<p>下轮将收回押金 ${s.my.deposit} 金币</p>`:''}
- ${before&&owns(s,'L04')&&!used.L04?op('L04','支付2：增加行动权','',s.my.coins<2||s.my.allocatedActions>=2||(s.my.trinketLifetime.L04||0)>=2):''}
+ ${before&&owns(s,'L04')&&!used.L04?op('L04','支付1：增加行动权','',s.my.coins<1||s.my.allocatedActions>=2||(s.my.trinketLifetime.L04||0)>=2):''}
  ${(before||trade)&&owns(s,'L06')&&!used.L06?[1,2,3].map(n=>op('L06','风险投资 '+n,`data-amount="${n}"`,s.my.coins<n)).join(''):''}
  ${(trade||act)&&s.round<16&&owns(s,'S05')&&!used.S05?s.market.filter(c=>c.status==='unsold'&&!s.my.reservedIds.includes(c.id)).map(c=>op('S05','支付1保留：'+c.name,`data-card="${esc(c.id)}"`,s.my.coins<1)).join(''):''}
  ${canOp&&scrap&&!used.scrap?s.my.privateCommissions.filter(c=>c.expiresRound>=s.round&&(c.availableRound||0)<=s.round).map(c=>op(scrap,'拆解：'+c.name,`data-card="${esc(c.id)}"`)).join(''):''}
@@ -168,8 +169,8 @@ function renderActionPanel(s) {
   const circleTwo = s.circle === 2;
   const privateCards = (s.my.privateCommissions || []).filter(c=>(c.availableRound||0)<=s.round&&c.expiresRound>=s.round);
   const privateHtml = privateCards.length ? `<div class="private-hand"><b>你的私人委托</b><div class="private-card-list">${privateCards.map((c) => `<div class="private-card"><img src="${esc(c.image)}" alt=""><div><strong>${esc(c.name)}</strong><small>支付 ${c.cost} · 报酬 ${c.reward} · 有效至第 ${c.expiresRound} 轮</small><button class="button button-small button-secondary" data-action="private-commission" data-card="${esc(c.id)}">完成私人委托</button></div></div>`).join('')}</div></div>` : '';
-  return `<section class="action-panel"><div class="action-title"><div><div class="section-kicker">YOUR ACTION / 你的回合</div><h2>轮到你了，${esc(s.my.name)}</h2></div><div class="token-count">${s.my.availableActions}<small>可用行动权</small></div></div><p class="action-hint">${circleTwo ? '第二圈：每人本圈最多行动一次。可以工作、调查、完成私人委托、明确放弃，或结束本轮行动。' : '第一圈：每人本圈最多行动一次。可以工作、调查、完成私人委托或明确放弃。没有暂缓操作。'}</p>
-    ${renderWorkControls(s)}${owns(s,'S09')?'<label><input type="checkbox" id="intel-insured"> 调查保险（支付1金币）</label>':''}<div class="action-buttons"><button class="action-button" data-action="work"><span class="action-icon">🔧</span><b>工作</b><small>随机获得 1—3 金币，受角色和事件影响</small></button><button class="action-button" data-action="investigate" ${s.round >= 16 || s.my.investigationCount >= (s.my.investigationLimit ?? 2) || s.my.investigatedThisRound ? 'disabled' : ''}><span class="action-icon">🛰️</span><b>调查</b><small>随机事件 / 私人委托 · ${s.my.investigationCount}/${s.my.investigationLimit ?? 2}</small></button><button class="action-button danger" data-action="abandon"><span class="action-icon">✕</span><b>明确放弃</b><small>主动扣除 1 枚行动权</small></button>${circleTwo ? '<button class="action-button end" data-action="end-action"><span class="action-icon">↪</span><b>结束本轮行动</b><small>剩余标记轮末自然到期</small></button>' : ''}</div>
+  return `<section class="action-panel"><div class="action-title"><div><div class="section-kicker">YOUR ACTION / 你的回合</div><h2>轮到你了，${esc(s.my.name)}</h2><small>行动剩余 <span id="action-countdown">${Math.max(0,Math.ceil((s.actionDeadlineAt-Date.now())/1000))}</span> 秒，超时普通工作</small></div><div class="token-count">${s.my.availableActions}<small>可用行动权</small></div></div><p class="action-hint">${circleTwo ? '第二圈：每人本圈最多行动一次。可以工作、调查、完成私人委托、明确放弃，或结束本轮行动。' : '第一圈：每人本圈最多行动一次。可以工作、调查、完成私人委托或明确放弃。没有暂缓操作。'}</p>
+    ${renderWorkControls(s)}${owns(s,'S09')&&!s.my.trinketUses.S09?'<label><input type="checkbox" id="intel-insured"> 免费调查保险（每轮1次）</label>':''}<div class="action-buttons"><button class="action-button" data-action="work"><span class="action-icon">🔧</span><b>工作</b><small>随机获得 1—3 金币，受角色和事件影响</small></button><button class="action-button" data-action="investigate" ${!s.intelAvailable ? 'disabled' : ''}><span class="action-icon">🛰️</span><b>调查</b><small>随机事件 / 私人委托 · 不限次数</small></button><button class="action-button danger" data-action="abandon"><span class="action-icon">✕</span><b>明确放弃</b><small>主动扣除 1 枚行动权</small></button>${circleTwo ? '<button class="action-button end" data-action="end-action"><span class="action-icon">↪</span><b>结束本轮行动</b><small>剩余标记轮末自然到期</small></button>' : ''}</div>
     ${privateHtml}<div class="phase-steps"><span class="done"></span><span class="${circleTwo ? 'done' : ''}"></span></div></section>`;
 }
 function renderIntel(s) {
@@ -196,7 +197,7 @@ function renderPhasePanel(s) {
   if (s.phase === 'round_end') return `<section class="action-panel round-end"><div class="section-kicker">ROUND ${s.round} COMPLETE</div><h2>本轮交易结束</h2><p>本轮行动、市场交易和事件结算均已完成。起始玩家将顺时针移交。</p>${s.my.isHost ? '<button class="button button-primary" data-action="advance-round">进入下一轮 ↗</button>' : '<p class="muted">等待房主推进到下一轮。</p>'}</section>`;
   if (s.phase === 'finished') {
     const w = s.winner;
-    const ranking = [...s.players].sort((a, b) => b.coins - a.coins || b.commissionCount - a.commissionCount || b.soldCount - a.soldCount).map((p, i) => `<div class="rank-row"><span>${i + 1}</span><b>${esc(p.name)}</b><span>${p.coins} 金币</span><small>委托 ${p.commissionCount} · 售出 ${p.soldCount}</small></div>`).join('');
+    const ranking = [...s.players].sort((a, b) => b.coins - a.coins || b.commissionCount - a.commissionCount || b.soldCount - a.soldCount || ((s.players.indexOf(a)-s.players.findIndex(p=>p.id===s.startPlayerId)+s.players.length)%s.players.length)-((s.players.indexOf(b)-s.players.findIndex(p=>p.id===s.startPlayerId)+s.players.length)%s.players.length)).map((p, i) => `<div class="rank-row"><span>${i + 1}</span><b>${esc(p.name)}</b><span>${p.coins} 金币</span><small>委托 ${p.commissionCount} · 售出 ${p.soldCount}</small></div>`).join('');
     return `<section class="panel round-end"><div class="section-kicker">FINAL SETTLEMENT / 十六轮终局</div><div class="winner-card"><div class="crown">♛</div><div class="section-kicker">SURVIVOR OF ZERO CITY</div><h2>${esc(w?.name || '未知玩家')}</h2><p>获得地表通行许可证</p><div class="player-stats" style="justify-content:center"><span>金币 <b>${w?.coins ?? 0}</b></span><span>委托 <b>${w?.commissionCount ?? 0}</b></span><span>售出 <b>${w?.soldCount ?? 0}</b></span></div></div><div class="ranking-list">${ranking}</div><p>胜负顺序：金币最多 → 累计完成委托数 → 累计成功出售次数 → 第 16 轮起始玩家顺时针优先。</p><button class="button button-quiet" data-action="leave-room">返回入口</button></section>`;
   }
   return '';
@@ -237,6 +238,7 @@ async function handleClick(event) {
   if(action==='trinket-use')return sendCommand({type:'TRINKET_USE',id:button.dataset.id,cardId:button.dataset.card,amount:Number(button.dataset.amount)});
   if(action==='work-keep'||action==='work-reroll')return sendCommand({type:'WORK_CHOICE',reroll:action==='work-reroll'});
   if(action==='intel-choose')return sendCommand({type:'INTEL_CHOICE',id:button.dataset.id});
+  if(action==='scrap-keep'||action==='scrap-now')return sendCommand({type:'SCRAP_CHOICE',scrap:action==='scrap-now'});
   if (action === 'work') return sendCommand({ type: 'ACT', action: { type: 'WORK',mode:document.getElementById('work-mode')?.value||'normal',boost:!!document.getElementById('work-boost')?.checked } });
   if (action === 'investigate') return sendCommand({ type: 'ACT', action: { type: 'INVESTIGATE',insured:!!document.getElementById('intel-insured')?.checked } });
   if (action === 'private-commission') return sendCommand({ type: 'ACT', action: { type: 'PRIVATE_COMMISSION', commissionId: button.dataset.card } });
@@ -273,6 +275,7 @@ document.getElementById('install-button').addEventListener('click', async () => 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 setInterval(() => {
   if (!roomState) return;
+  const actionEl=document.getElementById('action-countdown');if(actionEl&&roomState.actionDeadlineAt)actionEl.textContent=Math.max(0,Math.ceil((roomState.actionDeadlineAt-Date.now())/1000));
   const shopEl=document.getElementById('shop-countdown');if(shopEl&&roomState.shop?.deadlineAt)shopEl.textContent=Math.max(0,Math.ceil((roomState.shop.deadlineAt-Date.now())/1000));
   for (const [phase, deadlineKey, id] of [['auction', 'auctionDeadlineAt', 'auction-countdown'], ['trade', 'tradeMarket', 'trade-countdown']]) {
     if (roomState.phase !== phase) continue;

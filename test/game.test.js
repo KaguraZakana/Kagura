@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createRoom, joinRoom, startGame, applyCommand, makeView, determineWinner, EVENTS, COMMISSIONS, MAX_ROUNDS, TRINKETS, resolveShop } = require('../server/game');
+const { createRoom, joinRoom, startGame, applyCommand, makeView, determineWinner, EVENTS, COMMISSIONS, MAX_ROUNDS, TRINKETS, resolveShop, resolvePending } = require('../server/game');
 function setup(roleIds=['ron','villa','edmund','noah']) {
   const {room,playerId:a}=createRoom({hostName:'A',maxPlayers:4});
   const ids=[a,joinRoom(room,'B'),joinRoom(room,'C'),joinRoom(room,'D')];
@@ -11,7 +11,7 @@ function auctionPass(room,ids) { if(room.phase==='shop')resolveShop(room); for(c
 function burnActions(room,ids) { while(room.phase==='actions') { const id=makeView(room,ids[0]).turnPlayerId; applyCommand(room,id,{type:'ABANDON'}); } }
 function closeTrade(room,id) { if(room.phase==='trade') applyCommand(room,id,{type:'TRADE_CLOSE'}); }
 function nextRound(room,id) { closeTrade(room,id); if(room.phase==='round_end') applyCommand(room,id,{type:'ADVANCE_ROUND'}); }
-test('V3.3 uses sixteen events and sixteen public commissions',()=>{assert.equal(MAX_ROUNDS,16);assert.equal(EVENTS.length,16);assert.equal(COMMISSIONS.length,16);});
+test('V3.4.1 uses sixteen events and sixteen public commissions',()=>{assert.equal(MAX_ROUNDS,16);assert.equal(EVENTS.length,16);assert.equal(COMMISSIONS.length,16);});
 test('sealed auction keeps bids hidden until all players submit and resolves highest bid',()=>{
  const {room,ids}=setup(); const card=room.market.find(c=>c.enabled); const bid=card.startPrice;
  applyCommand(room,ids[0],{type:'AUCTION_SUBMIT',commissionId:card.id,bid});
@@ -25,7 +25,7 @@ test('auction enforces start price and affordability',()=>{const {room,ids}=setu
 test('Noah gets one extra coin and random intel',()=>{
  const {room,ids}=setup(['noah','ron','villa','edmund']); auctionPass(room,ids);
  applyCommand(room,ids[0],{type:'ACT',action:{type:'INVESTIGATE'}});
- assert.equal(room.players[0].investigationCount,1); assert.equal(room.players[0].coins,8);
+ assert.equal(room.players[0].investigationCount,1); assert.equal(room.players[0].coins,9);
  assert.ok(room.players[0].lastIntel); assert.equal(makeView(room,ids[1]).my.lastIntel,null);
 });
 test('each player can complete at most one public/private commission per round',()=>{const {room,ids}=setup();auctionPass(room,ids);const active=makeView(room,ids[0]).turnPlayerId;const p=room.players.find(p=>p.id===active);p.commissionCountThisRound=1;p.privateCommissions.push({id:'P01',type:'privateCommission',name:'回收废线缆',cost:0,reward:3,expiresRound:2});assert.throws(()=>applyCommand(room,active,{type:'ACT',action:{type:'PRIVATE_COMMISSION',commissionId:'P01'}}),/最多完成 1 张/);});
@@ -45,11 +45,12 @@ test('full game runs sixteen rounds and finishes with one winner',()=>{
  }
  assert.equal(room.status,'finished');assert.equal(room.round,16);assert.ok(room.players.some(p=>p.id===room.winnerId));
 });
-test('no investigation or next-round action sale in round sixteen',()=>{
+test('final round allows investigation but no next-round action sale',()=>{
  const {room,ids}=setup();
  for(let r=1;r<16;r++){auctionPass(room,ids);burnActions(room,ids);nextRound(room,ids[0]);}
  auctionPass(room,ids);const active=makeView(room,ids[0]).turnPlayerId;
- assert.throws(()=>applyCommand(room,active,{type:'ACT',action:{type:'INVESTIGATE'}}),/第 16 轮不能调查/);
+ const p=room.players.find(p=>p.id===active);applyCommand(room,active,{type:'ACT',action:{type:'INVESTIGATE'}});
+ assert.equal(p.investigationCount,1);burnActions(room,ids);assert.equal(room.phase,'finished');
 });
 test('winner tie-break uses coins, commission count, sold count, then round-16 start order',()=>{
  const {room,ids}=setup();room.roundFinalStartPlayerIndex=1;
@@ -58,25 +59,22 @@ test('winner tie-break uses coins, commission count, sold count, then round-16 s
  assert.equal(determineWinner(room).id,ids[1]);
 });
 
-test('six players have sufficient intel for Noah four and everyone else two',()=>{
+test('six players investigate without lifetime limits while preserving physical intel cards',()=>{
  const {room,playerId}=createRoom({hostName:'A',maxPlayers:6});
  const ids=[playerId,...['B','C','D','E','F'].map(n=>joinRoom(room,n))];
  startGame(room,playerId,()=>0,['noah','ron','villa','edmund','erin','margaret']);
- assert.equal(room.intelDeck.length,14);
- assert.equal(makeView(room,ids[0]).my.investigationLimit,4);
- assert.equal(makeView(room,ids[1]).my.investigationLimit,2);
- for(let r=1;r<=4;r++){
+ for(let r=1;r<=6;r++){
   auctionPass(room,ids);
   while(room.phase==='actions'){
-    const id=makeView(room,ids[0]).turnPlayerId, p=room.players.find(p=>p.id===id);
-    if(p.investigationCount<(p.roleId==='noah'?4:2)) applyCommand(room,id,{type:'ACT',action:{type:'INVESTIGATE'}});
+    const id=makeView(room,ids[0]).turnPlayerId;
+    if(makeView(room,id).intelAvailable)applyCommand(room,id,{type:'ACT',action:{type:'INVESTIGATE'}},()=>0);
     else applyCommand(room,id,{type:'ABANDON'});
+    const all=[...room.intelDeck,...room.intelDiscard,...room.players.flatMap(p=>p.privateCommissions.map(c=>c.intelSourceId).filter(Boolean))];
+    assert.equal(all.length,14);assert.equal(new Set(all).size,14);
   }
   nextRound(room,ids[0]);
  }
- assert.equal(room.players[0].investigationCount,4); assert.equal(room.intelDeck.length,0);
- assert.ok(makeView(room,ids[0]).my.lastIntel.effect);
- assert.equal(makeView(room,ids[1]).my.investigationCount,2);
+ assert.ok(room.players.some(p=>p.investigationCount>4));
 });
 test('auction has no buyout, waits for all bids and accepts higher affordable bid',()=>{
  const {room,ids}=setup(); const c=room.market.find(c=>c.enabled);
@@ -156,17 +154,17 @@ test('trinket work boosts base and fixed work works',()=>{
  const {room,ids}=setup(['villa','ron','edmund','noah']);auctionPass(room,ids);room.currentEvent=EVENTS.find(e=>e.id==='E03');
  const p=room.players[0];p.trinkets=['S01','L01'];p.coins=10;
  applyCommand(room,ids[0],{type:'ACT',action:{type:'WORK',mode:'over',boost:true}},()=>0.999);
- assert.equal(p.coins,21);
+ assert.equal(p.coins,17);
 });
 test('time copier adds one token and risk is bounded',()=>{
  const {room,ids}=setup();const p=room.players[0];p.trinkets=['L04','L06'];p.coins=10;
- applyCommand(room,ids[0],{type:'TRINKET_USE',id:'L04'});assert.equal(p.actionTokens.length,2);assert.equal(p.coins,8);
+ applyCommand(room,ids[0],{type:'TRINKET_USE',id:'L04'});assert.equal(p.actionTokens.length,2);assert.equal(p.coins,9);
  assert.throws(()=>applyCommand(room,ids[0],{type:'TRINKET_USE',id:'L04'}));
- applyCommand(room,ids[0],{type:'TRINKET_USE',id:'L06',amount:3},()=>0);assert.equal(p.coins,11);
+ applyCommand(room,ids[0],{type:'TRINKET_USE',id:'L06',amount:3},()=>0);assert.equal(p.coins,12);
 });
-test('intel terminal adds two investigations and waits for private selection',()=>{
+test('intel terminal offers two choices and waits for private selection',()=>{
  const {room,ids}=setup(['noah','villa','edmund','ron']);room.players[0].trinkets=['L02'];auctionPass(room,ids);
- assert.equal(makeView(room,ids[0]).my.investigationLimit,6);
+ assert.equal(makeView(room,ids[0]).my.investigationLimit,null);
  applyCommand(room,ids[0],{type:'ACT',action:{type:'INVESTIGATE'}},()=>0);
  const v=makeView(room,ids[0]);assert.equal(v.my.pendingChoice.cards.length,2);assert.equal(makeView(room,ids[1]).my.pendingChoice,null);
  applyCommand(room,ids[0],{type:'INTEL_CHOICE',id:v.my.pendingChoice.cards[0].id});assert.equal(room.players[0].investigationCount,1);
@@ -185,15 +183,15 @@ test('S04 re-roll and S09 insurance are real choices',()=>{
  const p=room.players[0];p.trinkets=['S04'];p.coins=10;
  applyCommand(room,ids[0],{type:'ACT',action:{type:'WORK'}},()=>0);
  assert.equal(p.pendingChoice.base,1);assert.equal(p.coins,10);
- applyCommand(room,ids[0],{type:'WORK_CHOICE',reroll:true},()=>0.999);assert.equal(p.coins,12);
+ applyCommand(room,ids[0],{type:'WORK_CHOICE',reroll:true},()=>0.999);assert.equal(p.coins,13);
  const q=room.players[1];q.trinkets=['S09'];q.coins=5;room.intelDeck=['I06'];
- applyCommand(room,ids[1],{type:'ACT',action:{type:'INVESTIGATE',insured:true}},()=>0);assert.equal(q.coins,4);assert.equal(q.lastIntel.actualDelta,0);
+ applyCommand(room,ids[1],{type:'ACT',action:{type:'INVESTIGATE',insured:true}},()=>0);assert.equal(q.coins,5);assert.equal(q.lastIntel.actualDelta,0);
 });
 test('S02 forecast is private, S11 deposit matures next round',()=>{
  const {room,ids}=setup();const p=room.players[0];p.trinkets=['S02','S11'];p.coins=10;
  applyCommand(room,ids[0],{type:'TRINKET_USE',id:'S02'});assert.equal(p.forecast.id,room.eventDeck[0]);assert.equal(makeView(room,ids[1]).my.forecast,null);
- applyCommand(room,ids[0],{type:'TRINKET_USE',id:'S11'});assert.equal(p.coins,7);
- auctionPass(room,ids);burnActions(room,ids);nextRound(room,ids[0]);assert.equal(p.coins,10);assert.equal(p.deposit,0);
+ applyCommand(room,ids[0],{type:'TRINKET_USE',id:'S11'});assert.equal(p.coins,8);
+ auctionPass(room,ids);burnActions(room,ids);nextRound(room,ids[0]);assert.equal(p.coins,11);assert.equal(p.deposit,0);
 });
 test('S03 member discount and L11 reward boost stack with role cost',()=>{
  const {room,ids}=setup();const p=room.players[2];p.trinkets=['S03','L11'];p.coins=20;room.currentEvent=EVENTS.find(e=>e.id==='E03');
@@ -229,4 +227,34 @@ test('S08 reduces private payment; L03 permits a second commission',()=>{
  auctionPass(room,ids);room.currentEvent=EVENTS.find(e=>e.id==='E03');p.commissionCountThisRound=1;
  p.privateCommissions.push({id:'P01',type:'privateCommission',name:'订单',cost:2,reward:4,expiresRound:2});
  applyCommand(room,p.id,{type:'ACT',action:{type:'PRIVATE_COMMISSION',commissionId:'P01'}});assert.equal(p.coins,13);assert.equal(p.commissionCountThisRound,2);
+});
+
+test('two investigations in a round, optional immediate scrap after final token, no duplicate intel',()=>{
+ const {room,ids}=setup(['villa','ron','edmund','noah']);const p=room.players[0];p.trinkets=['S12'];p.actionTokens.push({...p.actionTokens[0],id:'extra'});room.intelDeck=['I01','P01'];room.intelDiscard=[];
+ auctionPass(room,ids);applyCommand(room,p.id,{type:'ACT',action:{type:'INVESTIGATE'}});while(room.phase==='actions'&&makeView(room,p.id).turnPlayerId!==p.id)applyCommand(room,makeView(room,p.id).turnPlayerId,{type:'ABANDON'});
+ applyCommand(room,p.id,{type:'ACT',action:{type:'INVESTIGATE'}});assert.equal(p.pendingChoice.type,'scrap');assert.equal(makeView(room,p.id).my.availableActions,0);
+ const coins=p.coins;applyCommand(room,p.id,{type:'SCRAP_CHOICE',scrap:true});assert.equal(p.coins,coins+2);assert.equal(p.investigationCount,2);assert.ok(room.intelDiscard.includes('P01'));
+});
+test('last available intel resolves without a duplicate choice',()=>{
+ const {room,ids}=setup();const p=room.players[0];p.trinkets=['L02'];room.intelDeck=['I07'];room.intelDiscard=[];
+ auctionPass(room,ids);applyCommand(room,p.id,{type:'ACT',action:{type:'INVESTIGATE'}});assert.equal(p.pendingChoice,null);assert.equal(p.investigationCount,1);assert.deepEqual(room.intelDiscard,['I07']);
+});
+test('ordinary action timeout performs work and pending timeout keeps first result',()=>{
+ const {room,ids}=setup(['villa','ron','edmund','noah']);auctionPass(room,ids);room.currentEvent=EVENTS.find(e=>e.id==='E03');room.actionDeadlineAt=Date.now()-1;
+ assert.equal(resolvePending(room,()=>0.99),true);assert.equal(room.players[0].coins,8);assert.equal(makeView(room,ids[0]).turnPlayerId,ids[1]);
+ const p=room.players[1];p.trinkets=['S04'];applyCommand(room,p.id,{type:'ACT',action:{type:'WORK'}},()=>0);p.pendingChoice.deadlineAt=Date.now()-1;assert.equal(resolvePending(room),true);assert.equal(p.coins,7);
+});
+test('auction winner spends first circle; zero fee base gets event increase',()=>{
+ const {room,ids}=setup();const p=room.players[0];p.actionTokens.push({...p.actionTokens[0],id:'extra'});const c=room.market[0];
+ applyCommand(room,p.id,{type:'AUCTION_SUBMIT',commissionId:c.id,bid:c.startPrice});auctionPass(room,ids);
+ assert.equal(p.firstCircleStatus,'acted');assert.notEqual(makeView(room,p.id).turnPlayerId,p.id);
+ while(room.phase==='actions'&&makeView(room,p.id).turnPlayerId!==p.id)applyCommand(room,makeView(room,p.id).turnPlayerId,{type:'ABANDON'});
+ assert.equal(room.circle,2);assert.equal(makeView(room,p.id).my.availableActions,1);
+});
+test('large shop guarantees a linked card, with three distinct choices',()=>{
+ const {room,ids}=setup();for(let r=1;r<10;r++){if(r===5){room.players[0].trinkets=['S01'];}auctionPass(room,ids);burnActions(room,ids);nextRound(room,ids[0]);}
+ const choices=makeView(room,ids[0]).shop.choices.map(c=>c.id);assert.equal(new Set(choices).size,3);assert.ok(choices.some(id=>['L01','L08'].includes(id)));
+});
+test('private commission rewards compensate investigation time',()=>{
+ const {room,ids}=setup();room.intelDeck=['P01'];auctionPass(room,ids);applyCommand(room,ids[0],{type:'ACT',action:{type:'INVESTIGATE'}});assert.equal(room.players[0].privateCommissions[0].reward,5);
 });

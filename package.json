@@ -1,6 +1,6 @@
 {
   "name": "countdown-exchange",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "倒计时交易所 V3.4 - 16-round mobile-first multiplayer experimental game",
   "type": "commonjs",

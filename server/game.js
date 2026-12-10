@@ -8,14 +8,14 @@ const TRINKETS = [
     "id": "S01",
     "name": "废品加工机",
     "price": 4,
-    "effect": "工作时可投入1金币，随机基础收入翻倍；每次工作可选择。",
+    "effect": "工作时可支付1金币，使基础收入翻倍，翻倍后最高8金币，再计算事件及角色奖励。每次工作可选择。",
     "tier": "small"
   },
   {
     "id": "S02",
     "name": "地下收音机",
-    "price": 3,
-    "effect": "竞拍提交前或交易阶段支付1金币，私下查看下一轮公共事件，每轮限1次。",
+    "price": 1,
+    "effect": "竞拍提交前或交易阶段免费查看下一轮公共事件，每轮限1次；第16轮不可用。",
     "tier": "small"
   },
   {
@@ -28,8 +28,8 @@ const TRINKETS = [
   {
     "id": "S04",
     "name": "备用工具箱",
-    "price": 4,
-    "effect": "工作抽取基础收入后，可支付1金币重抽一次，必须接受新结果；每轮限1次。",
+    "price": 2,
+    "effect": "工作随机抽取后可免费重抽一次，必须接受新结果；每轮限1次。",
     "tier": "small"
   },
   {
@@ -49,8 +49,8 @@ const TRINKETS = [
   {
     "id": "S07",
     "name": "固定工资单",
-    "price": 2,
-    "effect": "每次工作可选择固定基础收入2金币，而非随机1—3。",
+    "price": 0,
+    "effect": "工作时可选择固定基础收入2金币，而非随机1—3。",
     "tier": "small"
   },
   {
@@ -64,14 +64,14 @@ const TRINKETS = [
     "id": "S09",
     "name": "情报保险单",
     "price": 2,
-    "effect": "调查前可选择支付1金币，免除本次调查事件的负金币效果。",
+    "effect": "每轮可选择免费保护一次调查，免除该次调查事件的负金币效果。",
     "tier": "small"
   },
   {
     "id": "S10",
     "name": "应急口粮票",
-    "price": 2,
-    "effect": "余额不超过3金币时，可选择固定基础收入3金币的工作，每轮限1次。",
+    "price": 1,
+    "effect": "余额不超过5金币时，可选择固定基础收入3金币的工作，每轮限1次。",
     "tier": "small"
   },
   {
@@ -85,7 +85,7 @@ const TRINKETS = [
     "id": "S12",
     "name": "拆解许可证",
     "price": 2,
-    "effect": "竞拍提交前、本人行动时或交易阶段，可销毁一张未完成的私人委托换2金币，每轮限1次。",
+    "effect": "竞拍提交前、本人行动时、调查结算后或交易阶段，可销毁一张已生效的私人委托换2金币，每轮限1次。",
     "tier": "small"
   },
   {
@@ -99,7 +99,7 @@ const TRINKETS = [
     "id": "L02",
     "name": "中央情报终端",
     "price": 5,
-    "effect": "整局调查上限额外加2；每次调查抽两张情报，选择一张结算，未选牌返回牌堆底。",
+    "effect": "每次调查抽取最多2张情报，选择1张结算，未选牌返回抽牌堆底。",
     "tier": "large"
   },
   {
@@ -112,8 +112,8 @@ const TRINKETS = [
   {
     "id": "L04",
     "name": "时间复制装置",
-    "price": 8,
-    "effect": "竞拍提交前支付2金币增加本轮1枚行动权，整局限2次、每轮限1次；本轮初始分配后总行动权不超过2。",
+    "price": 4,
+    "effect": "竞拍提交前支付1金币增加本轮1枚行动权，整局限2次，每轮限1次；本轮总行动权不超过2。",
     "tier": "large"
   },
   {
@@ -127,14 +127,14 @@ const TRINKETS = [
     "id": "L06",
     "name": "风险投资协议",
     "price": 4,
-    "effect": "竞拍提交前或交易阶段可投入1—3金币，等概率收回双倍本金或损失本金，每轮限1次，终局亦可在竞拍前使用。",
+    "effect": "竞拍提交前或交易阶段投入1—3金币，2/3概率收回双倍本金，否则损失本金；每轮限1次，第16轮可在竞拍前使用。",
     "tier": "large"
   },
   {
     "id": "L07",
     "name": "订单复印机",
-    "price": 5,
-    "effect": "竞拍提交前、本人行动时或交易阶段支付1金币，获得私人委托（费用1、报酬4），有效至下一轮结束，每轮限1次。",
+    "price": 3,
+    "effect": "竞拍提交前、本人行动时或交易阶段支付1金币，生成私人委托（费用1、报酬5），有效至下一轮结束，每轮限1次。",
     "tier": "large"
   },
   {
@@ -147,7 +147,7 @@ const TRINKETS = [
   {
     "id": "L09",
     "name": "双路采集器",
-    "price": 5,
+    "price": 2,
     "effect": "工作可选择随机抽取两次1—3金币，取较高基础收入。",
     "tier": "large"
   },
@@ -155,14 +155,14 @@ const TRINKETS = [
     "id": "L10",
     "name": "回收中枢",
     "price": 4,
-    "effect": "竞拍提交前、本人行动时或交易阶段可销毁一张未完成私人委托换3金币，每轮限1次，与拆解许可证共享次数。",
+    "effect": "竞拍提交前、本人行动时、调查结算后或交易阶段，可销毁一张已生效的私人委托换3金币，每轮限1次，与拆解许可证共享次数。",
     "tier": "large"
   },
   {
     "id": "L11",
     "name": "批量订单协议",
-    "price": 5,
-    "effect": "竞拍提交前或本人行动时可投入1金币，使本轮下一张完成的委托报酬+2，每轮限1次，未完成不退款。",
+    "price": 3,
+    "effect": "竞拍提交前或本人行动时投入1金币，使本轮下一张完成的委托报酬+2，每轮限1次；未完成不退款。",
     "tier": "large"
   },
   {
@@ -175,7 +175,7 @@ const TRINKETS = [
 ];
 const TRINKET_BY_ID=Object.fromEntries(TRINKETS.map(c=>[c.id,c]));
 const has=(p,id)=>p.trinkets.includes(id);
-const investigationLimit=p=>(p.roleId==='noah'?4:2)+(has(p,'L02')?2:0);
+const investigationLimit=()=>null; // no lifetime or round limit
 const commissionLimit=p=>has(p,'L03')?2:1;
 const canBuy=p=>!p.boughtThisRound&&(!p.tradedThisRound||has(p,'S06'));
 const canSell=p=>!p.soldThisRound&&(!p.tradedThisRound||has(p,'S06'));
@@ -185,7 +185,7 @@ const ROLES = [
   { id: 'villa', name: '维拉', title: '黑市商人', skill: '每轮合法完成 1 笔行动权交易，立即获得 1 金币', image: '/assets/role-villa.webp' },
   { id: 'edmund', name: '埃德蒙', title: '银行家', skill: '每轮第 1 次成功完成公共或私人委托，实际支付费用 -1，最低 0', image: '/assets/role-edmund.webp' },
   { id: 'erin', name: '艾琳', title: '地下信使', skill: '每轮第 1 次成功完成委托，额外 +1 金币', image: '/assets/role-erin.webp' },
-  { id: 'noah', name: '诺亚', title: '情报贩子', skill: '整局最多调查 4 次；每次调查额外获得 1 金币，并获得随机情报卡', image: '/assets/role-noah.webp' },
+  { id: 'noah', name: '诺亚', title: '情报贩子', skill: '每次完成调查额外获得 1 金币。调查次数不受限制，仍消耗行动权', image: '/assets/role-noah.webp' },
   { id: 'margaret', name: '玛格丽特', title: '工厂主管', skill: '每轮真实完成 2 次行动时，连续行动奖励额外 +1 金币', image: '/assets/role-margaret.webp' },
 ];
 
@@ -194,15 +194,15 @@ const EVENTS = [
   { id: 'E02', name: '物流畅通', effect: '本轮所有公共与私人委托报酬 +1 金币。', image: '/assets/event-e02.webp' },
   { id: 'E03', name: '双班补贴', effect: '本轮连续行动基础奖励 +1 金币（由 2 变为 3）。', image: '/assets/event-e03.webp' },
   { id: 'E04', name: '紧急征税', effect: '揭示时每名玩家向银行交 1 金币；不足则交出全部现有金币，不负债。', image: '/assets/event-e04.webp' },
-  { id: 'E05', name: '设备维修', effect: '本轮所有公共与私人委托费用 +1 金币。', image: '/assets/event-e05.webp' },
-  { id: 'E06', name: '工作限薪', effect: '本轮所有工作行动的随机基础收入 -1 金币，最低 1。', image: '/assets/event-e06.webp' },
+  { id: 'E05', name: '设备维修', effect: '本轮公共委托起拍价 +1 金币、私人委托费用 +1 金币。', image: '/assets/event-e05.webp' },
+  { id: 'E06', name: '工作限薪', effect: '本轮所有工作行动收入 -1 金币（最低1；角色奖励另计）。', image: '/assets/event-e06.webp' },
   { id: 'E07', name: '最低保障', effect: '揭示时金币 ≤5 的玩家立即从银行获得 2 金币；资格按发钱前余额判定。', image: '/assets/event-e07.webp' },
   { id: 'E08', name: '封闭仓库', effect: '本轮公开 2 张委托，但第 2 张不可竞拍，公开后弃置。', image: '/assets/event-e08.webp' },
   { id: 'E09', name: '能源配给', effect: '本轮工作收入 -1 金币（最低 1）；所有公共与私人委托报酬 +1 金币。', image: '/assets/event-e09.webp' },
   { id: 'E10', name: '黑市热潮', effect: '本轮公共委托报酬额外 +1 金币。', image: '/assets/event-e10.webp' },
   { id: 'E11', name: '地下广播', effect: '本轮每笔成功的行动权交易，买卖双方各从银行获得 1 金币。', image: '/assets/event-e11.webp' },
   { id: 'E12', name: '中央清算', effect: '本轮结束时，金币 ≥15 的玩家向银行缴纳 2 金币。', image: '/assets/event-e12.webp' },
-  {"id":"E13","name":"废料充裕","effect":"每人本轮首次工作基础收入额外 +1 金币。","image":"/assets/event-e13.svg"},
+  {"id":"E13","name":"废料充裕","effect":"每人本轮首次工作收入额外 +1 金币（奇物修正后）。","image":"/assets/event-e13.svg"},
   {"id":"E14","name":"仓储清点","effect":"本轮私人委托报酬 +1 金币。","image":"/assets/event-e14.svg"},
   {"id":"E15","name":"通行检修","effect":"本轮公共委托起拍价 +1 金币，私人委托不受影响。","image":"/assets/event-e15.svg"},
   {"id":"E16","name":"清仓奖励","effect":"本轮结束时，完成过至少一张委托的玩家额外获得 1 金币。","image":"/assets/event-e16.svg"},
@@ -229,22 +229,22 @@ const COMMISSIONS = [
 
 const INTEL_EVENTS = [
   { id: 'I07', type: 'event', name: '空头消息', effect: '线索落空，本次事件没有金币变化。', delta: 0, image: '/assets/card-back-blue.webp' },
-  { id: 'I01', type: 'event', name: '废料红包', effect: '从废弃售货机里找到零钱，立即获得 2 金币。', delta: 2, image: '/assets/event-e01.webp' },
-  { id: 'I02', type: 'event', name: '临时补贴', effect: '黑市中介发来补贴，立即获得 1 金币。', delta: 1, image: '/assets/event-e02.webp' },
-  { id: 'I03', type: 'event', name: '意外货款', effect: '一笔被遗忘的货款到账，立即获得 3 金币。', delta: 3, image: '/assets/event-e07.webp' },
+  { id: 'I01', type: 'event', name: '废料红包', effect: '从废弃售货机里找到零钱，立即获得 3 金币。', delta: 3, image: '/assets/event-e01.webp' },
+  { id: 'I02', type: 'event', name: '临时补贴', effect: '黑市中介发来补贴，立即获得 2 金币。', delta: 2, image: '/assets/event-e02.webp' },
+  { id: 'I03', type: 'event', name: '意外货款', effect: '一笔被遗忘的货款到账，立即获得 4 金币。', delta: 4, image: '/assets/event-e07.webp' },
   { id: 'I04', type: 'event', name: '巡逻罚单', effect: '巡逻队开出罚单，立即失去 1 金币；金币不足则降至 0。', delta: -1, image: '/assets/event-e04.webp' },
   { id: 'I05', type: 'event', name: '设备损耗', effect: '随身设备损坏，立即失去 2 金币；金币不足则降至 0。', delta: -2, image: '/assets/event-e05.webp' },
   { id: 'I06', type: 'event', name: '黑市诈骗', effect: '遭遇假中介，立即失去 3 金币；金币不足则降至 0。', delta: -3, image: '/assets/event-e06.webp' },
 ];
 
 const PRIVATE_COMMISSIONS = [
-  { id: 'P07', type: 'privateCommission', name: '整理旧零件', cost: 0, reward: 3, effect: '整理废弃零件并交给回收站。', image: '/assets/card-back-ochre.webp' },
-  { id: 'P01', type: 'privateCommission', name: '回收废线缆', cost: 0, reward: 3, effect: '把废线缆送到回收站。', image: '/assets/commission-c01.webp' },
-  { id: 'P02', type: 'privateCommission', name: '送达净水滤芯', cost: 1, reward: 4, effect: '将净水滤芯送到居民区。', image: '/assets/commission-c02.webp' },
-  { id: 'P03', type: 'privateCommission', name: '搜集废弃芯片', cost: 1, reward: 5, effect: '从旧终端中拆出可用芯片。', image: '/assets/commission-c03.webp' },
-  { id: 'P04', type: 'privateCommission', name: '维修照明灯组', cost: 2, reward: 5, effect: '恢复一段地下通道的照明。', image: '/assets/commission-c04.webp' },
-  { id: 'P05', type: 'privateCommission', name: '清理通风口', cost: 2, reward: 6, effect: '清除通风口的堵塞物。', image: '/assets/commission-c06.webp' },
-  { id: 'P06', type: 'privateCommission', name: '传递密封药剂', cost: 3, reward: 6, effect: '把药剂安全送到指定诊所。', image: '/assets/commission-c05.webp' },
+  { id: 'P07', type: 'privateCommission', name: '整理旧零件', cost: 0, reward: 5, effect: '整理废弃零件并交给回收站。', image: '/assets/card-back-ochre.webp' },
+  { id: 'P01', type: 'privateCommission', name: '回收废线缆', cost: 0, reward: 5, effect: '把废线缆送到回收站。', image: '/assets/commission-c01.webp' },
+  { id: 'P02', type: 'privateCommission', name: '送达净水滤芯', cost: 1, reward: 6, effect: '将净水滤芯送到居民区。', image: '/assets/commission-c02.webp' },
+  { id: 'P03', type: 'privateCommission', name: '搜集废弃芯片', cost: 1, reward: 7, effect: '从旧终端中拆出可用芯片。', image: '/assets/commission-c03.webp' },
+  { id: 'P04', type: 'privateCommission', name: '维修照明灯组', cost: 2, reward: 7, effect: '恢复一段地下通道的照明。', image: '/assets/commission-c04.webp' },
+  { id: 'P05', type: 'privateCommission', name: '清理通风口', cost: 2, reward: 8, effect: '清除通风口的堵塞物。', image: '/assets/commission-c06.webp' },
+  { id: 'P06', type: 'privateCommission', name: '传递密封药剂', cost: 3, reward: 8, effect: '把药剂安全送到指定诊所。', image: '/assets/commission-c05.webp' },
 ];
 
 const INTEL_DECK_CARDS = [...INTEL_EVENTS.map((c) => c.id), ...PRIVATE_COMMISSIONS.map((c) => c.id)];
@@ -284,7 +284,7 @@ function createRoom({ hostName, maxPlayers = 6 } = {}) {
   const room = {
     code: makeRoomCode(), hostId: host.id, maxPlayers, status: 'lobby', players: [host], round: 0,
     startPlayerIndex: 0, roundFinalStartPlayerIndex: null, phase: 'lobby', circle: 1, turnIndex: 0,
-    currentEvent: null, eventDeck: [], commissionDeck: [], commissionDiscard: [], intelDeck: [],
+    currentEvent: null, eventDeck: [], commissionDeck: [], commissionDiscard: [], intelDeck: [], intelDiscard: [], actionDeadlineAt:null,
     market: [], auctionSubmissions: {}, auctionDeadlineAt: null, auctionResults: [],
     contracts: [], tradeMarket: { deadlineAt: null, listings: [] }, winnerId: null,
     logs: [{ id: makeId('L'), text: '第零贸易城连接成功。等待其他幸存者加入。', time: Date.now() }],
@@ -364,17 +364,24 @@ function startGame(room, playerId, rng = Math.random, forcedRoleIds = null) {
   room.eventDeck = shuffle(EVENTS.map((e) => e.id), rng);
   room.commissionDeck = shuffle(COMMISSIONS.map((c) => c.id), rng);
   room.commissionDiscard = [];
-  room.intelDeck = shuffle(INTEL_DECK_CARDS, rng);
+  room.intelDeck = shuffle(INTEL_DECK_CARDS, rng); room.intelDiscard=[];
   room.contracts = []; room.round = 1; room.startPlayerIndex = 0; room.status = 'playing';
   addLog(room, '十六轮交易周期启动。每位玩家获得 5 金币与一张公开角色卡。');
   startRound(room, 1, rng);
 }
 
+const SYNERGIES={S01:['L01','L08'],S02:['L04','L05'],S03:['L03','L11'],S04:['L01','L09'],S05:['L03','L11'],S06:['L05','L12'],S07:['L08','L04'],S08:['L03','L07'],S09:['L02','L10'],S10:['L04','L08'],S11:['L06','L05'],S12:['L02','L07','L10']};
+function shopOptions(p,tier,rng){
+ const pool=shuffle(TRINKETS.filter(c=>c.tier===tier).map(c=>c.id),rng);
+ const linked=tier==='large'?pool.filter(id=>(SYNERGIES[p.trinkets.find(id=>id.startsWith('S'))]||[]).includes(id)):[];
+ if(!linked.length)return pool.slice(0,3);
+ const chosen=linked[0];return shuffle([chosen,...pool.filter(id=>id!==chosen).slice(0,2)],rng);
+}
 function startRound(room, round, rng = Math.random) {
   if (round > MAX_ROUNDS) throw new Error('已达到最终轮次');
   room.round = round; room.phase = 'distribution'; room.circle = 1; room.turnIndex = 0;
   room.currentEvent = null; room.market = []; room.auctionSubmissions = {}; room.auctionResults = [];
-  room.auctionDeadlineAt = null; room.tradeMarket = { deadlineAt: null, listings: [] }; room.shop=null; room.reservedIds=[];
+  room.auctionDeadlineAt = null; room.actionDeadlineAt=null; room.tradeMarket = { deadlineAt: null, listings: [] }; room.shop=null; room.reservedIds=[];
   if (round === MAX_ROUNDS) room.roundFinalStartPlayerIndex = room.startPlayerIndex;
   for (const player of room.players) {
     player.actionTokens = [{ id: makeId('A'), source: 'base', ownerId: player.id, status: 'available' }];
@@ -383,7 +390,7 @@ function startRound(room, round, rng = Math.random) {
     player.firstCircleStatus = 'pending'; player.secondCircleStatus = 'pending'; player.tradedThisRound = false;
     player.boughtThisRound=false;player.soldThisRound=false;player.trinketUses={};player.pendingChoice=null;player.rewardBoost=false;player.sellerBond=false;player.forecast=null;
     if(player.deposit){player.coins+=player.deposit;addLog(room,`${player.name} 收回押金 ${player.deposit} 金币。`);player.deposit=0;}
-    for(const card of player.privateCommissions)if(card.originalCommissionId&&card.expiresRound<round)room.commissionDiscard.push(card.originalCommissionId);
+    for(const card of player.privateCommissions)if(card.expiresRound<round)releasePrivate(room,card);
     player.privateCommissions = player.privateCommissions.filter((card) => card.expiresRound >= round);
   }
   for (const contract of room.contracts) {
@@ -416,11 +423,11 @@ function startRound(room, round, rng = Math.random) {
     if (!room.commissionDeck.length) { room.commissionDeck = shuffle(room.commissionDiscard, rng); room.commissionDiscard = []; }
     const commissionId = room.commissionDeck.shift(); const commission = COMMISSION_BY_ID[commissionId];
     if (!commission) throw new Error('委托牌堆已空');
-    const startPrice = Math.max(1, commission.cost + (['E05','E15'].includes(eventId) ? 1 : 0));
+    const startPrice = Math.max(1, commission.cost) + (['E05','E15'].includes(eventId) ? 1 : 0);
     room.market.push({ ...commission, status: 'available', enabled: eventId !== 'E08' || i === 0, completedBy: null, auctionPrice: null, startPrice });
   }
   if (eventId === 'E08') addLog(room, '封闭仓库生效：第 2 张公开委托不可竞拍。');
-  if(round===5||round===10){const tier=round===5?'small':'large';room.shop={tier,deadlineAt:Date.now()+30000,choices:Object.fromEntries(room.players.map(p=>[p.id,shuffle(TRINKETS.filter(c=>c.tier===tier).map(c=>c.id),rng).slice(0,3)])),submissions:{}};room.phase='shop';addLog(room,`第 ${round} 轮黑市奇物开放，30秒三选一。`);}else beginAuction(room);
+  if(round===5||round===10){const tier=round===5?'small':'large';room.shop={tier,deadlineAt:Date.now()+30000,choices:Object.fromEntries(room.players.map(p=>[p.id,shopOptions(p,tier,rng)])),submissions:{}};room.phase='shop';addLog(room,`第 ${round} 轮黑市奇物开放，30秒三选一。`);}else beginAuction(room);
 }
 function beginAuction(room){room.phase='auction';room.auctionDeadlineAt=Date.now()+45000;addLog(room,`第 ${room.round} 轮密封竞拍开始，45秒后统一揭晓。`);}
 function resolveShop(room){if(room.phase!=='shop')return;for(const p of room.players)if(!Object.hasOwn(room.shop.submissions,p.id))room.shop.submissions[p.id]=null;room.shop.deadlineAt=null;beginAuction(room);}
@@ -442,7 +449,7 @@ function resolveAuction(room) {
       card.status = 'unsold'; results.push({ commissionId: card.id, commissionName: card.name, winnerId: null, winnerName: null, bid: null, result: '报价失效' }); continue;
     }
     card.status = 'completed'; card.completedBy = winner.id; card.auctionPrice = winning.bid;
-    payAndCompleteCommission(room, winner, card, fee, '公共委托');
+    payAndCompleteCommission(room, winner, card, fee, '公共委托'); winner.firstCircleStatus='acted';
     results.push({ commissionId: card.id, commissionName: card.name, winnerId: winner.id, winnerName: winner.name, bid: winning.bid, paid: fee, result: '成交' });
   }
   room.auctionResults = results; room.auctionDeadlineAt = null; room.phase = 'actions'; room.circle = 1; room.turnIndex = 0;
@@ -450,6 +457,8 @@ function resolveAuction(room) {
   normalizeActionTurn(room);
 }
 
+function releasePrivate(room,card){if(card.originalCommissionId)room.commissionDiscard.push(card.originalCommissionId);else if(card.intelSourceId)room.intelDiscard.push(card.intelSourceId);}
+function expirePrivate(room){for(const p of room.players){for(const c of p.privateCommissions)if(c.expiresRound<=room.round)releasePrivate(room,c);p.privateCommissions=p.privateCommissions.filter(c=>c.expiresRound>room.round);}}
 function applyEndRoundEvent(room) {
   if(room.currentEvent?.id==='E16')for(const p of room.players)if(p.commissionCountThisRound>0){p.coins++;addLog(room,`${p.name} 获得清仓奖励 +1金币。`);}
   if (room.currentEvent?.id === 'E12') {
@@ -459,9 +468,10 @@ function applyEndRoundEvent(room) {
   }
 }
 function finishActionPhase(room) {
+  room.actionDeadlineAt=null;
   for (const player of room.players) for (const token of player.actionTokens) if (token.status === 'available') token.status = 'expired';
   if (room.round === MAX_ROUNDS) {
-    applyEndRoundEvent(room);
+    applyEndRoundEvent(room); expirePrivate(room);
     room.status = 'finished'; room.phase = 'finished'; room.winnerId = determineWinner(room).id;
     const winner = playerById(room, room.winnerId); addLog(room, `十六轮结束。${winner.name} 获得地表通行许可证，成为最终赢家。`);
   } else {
@@ -473,7 +483,7 @@ function closeTradeMarket(room) {
   if (room.phase !== 'trade') throw new Error('当前不是行动权交易市场');
   for (const listing of room.tradeMarket.listings) if (listing.status === 'open') listing.status = 'expired';
   room.tradeMarket.deadlineAt = null;
-  applyEndRoundEvent(room);
+  applyEndRoundEvent(room); expirePrivate(room);
   room.phase = 'round_end'; addLog(room, `第 ${room.round} 轮行动权市场关闭。`);
 }
 
@@ -487,6 +497,7 @@ function normalizeActionTurn(room) {
     const key = room.circle === 1 ? 'firstCircleStatus' : 'secondCircleStatus';
     if (player[key] !== 'pending') { room.turnIndex += 1; continue; }
     if (!availableTokens(player).length) { player[key] = 'no-token'; room.turnIndex += 1; continue; }
+    room.actionDeadlineAt=Date.now()+45000;
     return;
   }
 }
@@ -503,7 +514,7 @@ function assertActionTurn(room, playerId) {
 function spend(p,n){if(p.coins<n)throw new Error('金币不足');p.coins-=n;}
 function useOnce(p,key){if(p.trinketUses[key])throw new Error('本轮已使用');p.trinketUses[key]=1;}
 function workResult(room,p,base,boost){
-  let income=base*(boost?2:1);const event=room.currentEvent?.id;
+  let income=boost?Math.min(8,base*2):base;const event=room.currentEvent?.id;
   if(event==='E01'||(event==='E13'&&p.workCountThisRound===0))income++;
   if(event==='E06'||event==='E09')income--;
   income=Math.max(1,income);if(p.roleId==='ron'&&p.workCountThisRound===0)income++;
@@ -513,29 +524,47 @@ function workResult(room,p,base,boost){
 function resolveWork(room,p,reroll,rng=Math.random){
  const pending=p.pendingChoice;if(pending?.type!=='work')throw new Error('无待选工作结果');
  let base=pending.base;
- if(reroll){spend(p,1);useOnce(p,'S04');base=1+Math.floor(rng()*pending.sides);if(pending.mode==='double')base=Math.max(base,1+Math.floor(rng()*3));}
+ if(reroll){useOnce(p,'S04');base=1+Math.floor(rng()*pending.sides);if(pending.mode==='double')base=Math.max(base,1+Math.floor(rng()*3));}
  p.pendingChoice=null;workResult(room,p,base,pending.boost);advanceActionTurn(room);
 }
-function drawIntel(room,rng){if(!room.intelDeck.length)room.intelDeck=shuffle(INTEL_DECK_CARDS,rng);return room.intelDeck.shift();}
+function drawIntel(room,rng){if(!room.intelDeck.length&&room.intelDiscard.length){room.intelDeck=shuffle(room.intelDiscard,rng);room.intelDiscard=[];}return room.intelDeck.shift()||null;}
 function settleIntel(room,p,intelId,insured){
  const intel=INTEL_BY_ID[intelId];
  if(intel.type==='event'){
   const before=p.coins;p.coins=Math.max(0,p.coins+(insured?Math.max(0,intel.delta):intel.delta));
   p.lastIntel={...intel,actualDelta:p.coins-before,obtainedRound:room.round,expiresRound:null,resolved:true};
-  addLog(room,`${p.name} 调查获得「${intel.name}」，金币变化 ${p.coins-before}。`);
+  room.intelDiscard.push(intelId);
+  addLog(room,`${p.name} 调查事件结算，金币变化 ${p.coins-before}。`);
  }else{
-  const card={...intel,id:p.privateCommissions.some(c=>c.id===intel.id)?makeId('P'):intel.id,expiresRound:Math.min(MAX_ROUNDS,room.round+1)};
+  const card={...intel,intelSourceId:intel.id,expiresRound:Math.min(MAX_ROUNDS,room.round+1)};
   p.privateCommissions.push(card);p.lastIntel={...card,obtainedRound:room.round,resolved:false};addLog(room,`${p.name} 获得一张私人委托。`);
  }
  if(p.roleId==='noah'){p.coins++;addLog(room,`${p.name} 诺亚技能 +1金币。`);}
  consumeToken(p);p.investigationCount++;p.investigatedThisRound=true;completeNormalAction(room,p,'调查');
+ if(intel.type==='privateCommission'&&!p.trinketUses.scrap&&(has(p,'S12')||has(p,'L10')))p.pendingChoice={type:'scrap',cardId:intel.id,deadlineAt:Date.now()+15000};
 }
 function resolveIntel(room,p,id){
  const pending=p.pendingChoice;if(pending?.type!=='intel'||!pending.ids.includes(id))throw new Error('无有效情报选项');
  const rest=[...pending.ids];rest.splice(rest.indexOf(id),1);room.intelDeck.push(...rest);p.pendingChoice=null;
- settleIntel(room,p,id,pending.insured);advanceActionTurn(room);
+ settleIntel(room,p,id,pending.insured);if(!p.pendingChoice)advanceActionTurn(room);
 }
-function resolvePending(room,rng=Math.random){if(room.phase!=='actions')return false;const p=playerAt(room,room.turnIndex);if(!p?.pendingChoice||Date.now()<p.pendingChoice.deadlineAt)return false;if(p.pendingChoice.type==='work')resolveWork(room,p,false,rng);else resolveIntel(room,p,p.pendingChoice.ids[0]);return true;}
+function scrapPrivate(room,p,cardId){
+ const card=p.privateCommissions.find(c=>c.id===cardId&&c.expiresRound>=room.round&&(c.availableRound??0)<=room.round);
+ if(!card||(!has(p,'S12')&&!has(p,'L10')))throw new Error('无可拆解委托');
+ useOnce(p,'scrap');releasePrivate(room,card);p.privateCommissions=p.privateCommissions.filter(c=>c.id!==cardId);
+ const reward=has(p,'L10')?3:2;p.coins+=reward;addLog(room,`${p.name} 拆解私人委托获得 ${reward} 金币。`);
+}
+function resolveScrap(room,p,scrap){const pending=p.pendingChoice;if(pending?.type!=='scrap')throw new Error('无待处理委托');if(scrap)scrapPrivate(room,p,pending.cardId);p.pendingChoice=null;advanceActionTurn(room);}
+function resolvePending(room,rng=Math.random){
+ if(room.phase!=='actions')return false;const p=playerAt(room,room.turnIndex);if(!p)return false;
+ if(p.pendingChoice){if(Date.now()<p.pendingChoice.deadlineAt)return false;
+  if(p.pendingChoice.type==='work')resolveWork(room,p,false,rng);
+  else if(p.pendingChoice.type==='intel')resolveIntel(room,p,p.pendingChoice.ids[0]);
+  else resolveScrap(room,p,false);return true;
+ }
+ if(!room.actionDeadlineAt||Date.now()<room.actionDeadlineAt)return false;
+ addLog(room,`${p.name} 行动超时，自动执行普通工作。`);workResult(room,p,1+Math.floor(rng()*3),false);advanceActionTurn(room);return true;
+}
 function executeAction(room, player, action, rng = Math.random) {
   const eventId = room.currentEvent?.id;
   if(action.type==='WORK'){
@@ -543,27 +572,24 @@ function executeAction(room, player, action, rng = Math.random) {
     const required={over:'L01',steady:'S07',emergency:'S10',precision:'L08',double:'L09'}[mode];
     if(mode!=='normal'&&(!required||!has(player,required)))throw new Error('未拥有该工作奇物');
     if(boost&&!has(player,'S01'))throw new Error('未拥有加工机');
-    if(mode==='emergency'){if(player.coins>3)throw new Error('余额须不超过3金币');useOnce(player,'S10');}
+    if(mode==='emergency'){if(player.coins>5)throw new Error('余额须不超过5金币');useOnce(player,'S10');}
     if(mode==='precision')useOnce(player,'L08');
     spend(player,(boost?1:0)+(mode==='precision'?1:0));
     const sides=mode==='over'?6:3;
     let base=mode==='steady'?2:mode==='emergency'?3:mode==='precision'?4:1+Math.floor(rng()*sides);
     if(mode==='double')base=Math.max(base,1+Math.floor(rng()*3));
-    if(!['steady','emergency','precision'].includes(mode)&&has(player,'S04')&&!player.trinketUses.S04&&player.coins>=1){
+    if(!['steady','emergency','precision'].includes(mode)&&has(player,'S04')&&!player.trinketUses.S04){
       player.pendingChoice={type:'work',base,sides,mode,boost,deadlineAt:Date.now()+30000};return;
     }
     workResult(room,player,base,boost);return;
   }
   if(action.type==='INVESTIGATE'){
-    if(room.round>=MAX_ROUNDS)throw new Error('第 16 轮不能调查');
-    if(player.investigationCount>=investigationLimit(player))throw new Error('调查次数已达上限');
-    if(player.investigatedThisRound)throw new Error('每人每轮最多调查一次');
-    const insured=Boolean(action.insured);if(insured){if(!has(player,'S09'))throw new Error('未拥有保险单');spend(player,1);}
+    if(!room.intelDeck.length&&!room.intelDiscard.length)throw new Error('情报全部被持有，暂时无法调查');
+    const insured=Boolean(action.insured);if(insured){if(!has(player,'S09'))throw new Error('未拥有保险单');useOnce(player,'S09');}
     const first=drawIntel(room,rng);
     if(has(player,'L02')){
-      let second=drawIntel(room,rng);
-      if(second===first){room.intelDeck.push(second);second=drawIntel(room,rng);}
-      player.pendingChoice={type:'intel',ids:[first,second],insured,deadlineAt:Date.now()+30000};return;
+      const second=drawIntel(room,rng);
+      if(second){player.pendingChoice={type:'intel',ids:[first,second],insured,deadlineAt:Date.now()+30000};return;}
     }
     settleIntel(room,player,first,insured);return;
   }
@@ -575,7 +601,7 @@ function executeAction(room, player, action, rng = Math.random) {
     const fee = effectiveCommissionCost(room, player, card);
     if (player.coins < fee) throw new Error(`金币不足：需要 ${fee} 金币`);
     payAndCompleteCommission(room, player, card, fee, '私人委托');
-    if(card.originalCommissionId)room.commissionDiscard.push(card.originalCommissionId);
+    releasePrivate(room,card);
     player.privateCommissions = player.privateCommissions.filter((c) => c.id !== card.id);
     completeNormalActionAfterCommission(room, player, `私人委托「${card.name}」`); return;
   }
@@ -592,13 +618,13 @@ function operateTrinket(room,p,command,rng){
  const id=command.id,hasTurn=room.phase==='actions'&&playerAt(room,room.turnIndex)?.id===p.id&&!p.pendingChoice;
  const beforeBid=room.phase==='auction'&&!room.auctionSubmissions[p.id], trade=room.phase==='trade';
  if(!has(p,id))throw new Error('未拥有该奇物');
- if(id==='S02'){if(!(beforeBid||trade)||room.round===MAX_ROUNDS)throw new Error('此时不可查看下一轮');spend(p,1);useOnce(p,id);p.forecast=EVENT_BY_ID[room.eventDeck[0]];return;}
+ if(id==='S02'){if(!(beforeBid||trade)||room.round===MAX_ROUNDS)throw new Error('此时不可查看下一轮');useOnce(p,id);p.forecast=EVENT_BY_ID[room.eventDeck[0]];return;}
  if(id==='S11'){if(!(beforeBid||trade)||room.round===MAX_ROUNDS)throw new Error('此时不可存入');spend(p,2);useOnce(p,id);p.deposit=3;return;}
- if(id==='L04'){if(!beforeBid||p.actionTokens.length>=2||(p.trinketLifetime[id]||0)>=2)throw new Error('时间复制不可用');spend(p,2);useOnce(p,id);p.trinketLifetime[id]=(p.trinketLifetime[id]||0)+1;p.actionTokens.push({id:makeId('A'),source:'trinket',ownerId:p.id,status:'available'});return;}
- if(id==='L06'){if(!(beforeBid||trade))throw new Error('此时不可投资');const n=Number(command.amount);if(!Number.isInteger(n)||n<1||n>3)throw new Error('投入1—3金币');spend(p,n);useOnce(p,id);const win=rng()<0.5;if(win)p.coins+=2*n;addLog(room,`${p.name} 风险投资 ${win?'盈利':'亏损'} ${n} 金币。`);return;}
+ if(id==='L04'){if(!beforeBid||p.actionTokens.length>=2||(p.trinketLifetime[id]||0)>=2)throw new Error('时间复制不可用');spend(p,1);useOnce(p,id);p.trinketLifetime[id]=(p.trinketLifetime[id]||0)+1;p.actionTokens.push({id:makeId('A'),source:'trinket',ownerId:p.id,status:'available'});return;}
+ if(id==='L06'){if(!(beforeBid||trade))throw new Error('此时不可投资');const n=Number(command.amount);if(!Number.isInteger(n)||n<1||n>3)throw new Error('投入1—3金币');spend(p,n);useOnce(p,id);const win=rng()<2/3;if(win)p.coins+=2*n;addLog(room,`${p.name} 风险投资 ${win?'盈利':'亏损'} ${n} 金币。`);return;}
  if(id==='S05'){if(!(hasTurn||trade)||room.round===MAX_ROUNDS)throw new Error('此时不可保留流拍委托');const c=room.market.find(x=>x.id===command.cardId&&x.status==='unsold'&&!room.reservedIds.includes(x.id));if(!c)throw new Error('委托已被保留或不可用');spend(p,1);useOnce(p,id);room.reservedIds.push(c.id);p.privateCommissions.push({...c,id:makeId('P'),type:'privateCommission',effect:'保留的流拍委托',originalCommissionId:c.id,availableRound:room.round+1,expiresRound:room.round+1});return;}
- if(id==='S12'||id==='L10'){if(!(beforeBid||hasTurn||trade))throw new Error('此时不可拆解');const c=p.privateCommissions.find(x=>x.id===command.cardId&&x.expiresRound>=room.round&&(x.availableRound??0)<=room.round);if(!c)throw new Error('无有效私人委托');useOnce(p,'scrap');if(c.originalCommissionId)room.commissionDiscard.push(c.originalCommissionId);p.privateCommissions=p.privateCommissions.filter(x=>x.id!==c.id);p.coins+=id==='L10'?3:2;return;}
- if(id==='L07'){if(!(beforeBid||hasTurn||trade))throw new Error('此时不可复印');spend(p,1);useOnce(p,id);p.privateCommissions.push({id:makeId('P'),type:'privateCommission',name:'复印订单',cost:1,reward:4,effect:'复印机生成的委托',image:'/assets/card-back-ochre.webp',expiresRound:Math.min(MAX_ROUNDS,room.round+1)});return;}
+ if(id==='S12'||id==='L10'){if(!(beforeBid||hasTurn||trade))throw new Error('此时不可拆解');scrapPrivate(room,p,command.cardId);return;}
+ if(id==='L07'){if(!(beforeBid||hasTurn||trade))throw new Error('此时不可复印');spend(p,1);useOnce(p,id);p.privateCommissions.push({id:makeId('P'),type:'privateCommission',name:'复印订单',cost:1,reward:5,effect:'复印机生成的委托',image:'/assets/card-back-ochre.webp',expiresRound:Math.min(MAX_ROUNDS,room.round+1)});return;}
  if(id==='L11'){if(!(beforeBid||hasTurn))throw new Error('此时不可登记');spend(p,1);useOnce(p,id);p.rewardBoost=true;return;}
  if(id==='L12'){if(!trade||!canSell(p))throw new Error('此时不可登记');spend(p,1);useOnce(p,id);p.sellerBond=true;return;}
  throw new Error('该奇物需通过对应行动使用');
@@ -713,8 +739,17 @@ function applyCommand(room, playerId, command, rng = Math.random) {
     throw new Error('竞拍阶段不支持该指令');
   }
   if (room.phase === 'actions') {
-    const active = assertActionTurn(room, playerId);
-    if(active.pendingChoice){if(command.type==='WORK_CHOICE') {resolveWork(room,active,Boolean(command.reroll),rng);return;}if(command.type==='INTEL_CHOICE'){resolveIntel(room,active,command.id);return;}throw new Error('请先确认当前奇物选择');}
+    const current=playerAt(room,room.turnIndex);
+    if(current?.id!==playerId)throw new Error('还没有轮到你行动');
+    if(current.pendingChoice){
+      if(Date.now()>=current.pendingChoice.deadlineAt)throw new Error('选择时间已结束');
+      if(command.type==='WORK_CHOICE'&&current.pendingChoice.type==='work'){resolveWork(room,current,Boolean(command.reroll),rng);return;}
+      if(command.type==='INTEL_CHOICE'&&current.pendingChoice.type==='intel'){resolveIntel(room,current,command.id);return;}
+      if(command.type==='SCRAP_CHOICE'&&current.pendingChoice.type==='scrap'){resolveScrap(room,current,Boolean(command.scrap));return;}
+      throw new Error('请先确认当前奇物选择');
+    }
+    const active=assertActionTurn(room,playerId);
+    if(Date.now()>=room.actionDeadlineAt)throw new Error('行动时间已结束');
     const circleKey = room.circle === 1 ? 'firstCircleStatus' : 'secondCircleStatus';
     if (command.type === 'ABANDON') {
       consumeToken(active, 'forfeited'); active[circleKey] = 'forfeited'; addLog(room, `${active.name} 明确放弃 1 枚行动权。`); advanceActionTurn(room); return;
@@ -769,6 +804,7 @@ function makeView(room, playerId) {
     code: room.code, revision: room.revision, gameEpoch: room.gameEpoch ?? 0, status: room.status, maxPlayers: room.maxPlayers, hostId: room.hostId,
     round: room.round, maxRounds: MAX_ROUNDS, phase: room.phase, circle: room.circle,
     startPlayerId: room.players[room.startPlayerIndex]?.id || null, turnPlayerId: activeActionPlayer?.id || null,
+    actionDeadlineAt:activeActionPlayer?.pendingChoice?.deadlineAt||room.actionDeadlineAt, intelAvailable:room.intelDeck.length+room.intelDiscard.length>0,
     shop: room.phase==='shop'?{tier:room.shop.tier,deadlineAt:room.shop.deadlineAt,choices:room.shop.choices[playerId].map(id=>TRINKET_BY_ID[id]),submitted:Object.hasOwn(room.shop.submissions,playerId),submittedCount:Object.keys(room.shop.submissions).length}:null,
     auctionDeadlineAt: room.auctionDeadlineAt,
     auctionSubmittedCount: Object.keys(room.auctionSubmissions).length,
@@ -789,7 +825,7 @@ function makeView(room, playerId) {
     my: {
       id: me.id, name: me.name, isHost: me.isHost, role, coins: me.coins,
       availableActions: availableTokens(me).length, completedActions: me.completedActions,
-      commissionCountThisRound: me.commissionCountThisRound, investigationCount: me.investigationCount, investigationLimit: investigationLimit(me), investigatedThisRound: me.investigatedThisRound,
+      commissionCountThisRound: me.commissionCountThisRound, investigationCount: me.investigationCount, investigationLimit:null,
       canAct: activeActionPlayer?.id === me.id, lastIntel: me.lastIntel,
       trinkets:me.trinkets.map(id=>TRINKET_BY_ID[id]),trinketUses:me.trinketUses,trinketLifetime:me.trinketLifetime,forecast:me.forecast,deposit:me.deposit,canBuy:canBuy(me),canSell:canSell(me),allocatedActions:me.actionTokens.length,commissionLimit:commissionLimit(me),reservedIds:room.reservedIds,pendingChoice:me.pendingChoice?{...me.pendingChoice,cards:me.pendingChoice.type==='intel'?me.pendingChoice.ids.map(id=>INTEL_BY_ID[id]):null}:null,
       privateCommissions: me.privateCommissions.map((c) => ({ ...c })),
